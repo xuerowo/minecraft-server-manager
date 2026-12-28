@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { 
   Card, 
@@ -41,6 +41,7 @@ export const ServerCreator: React.FC<ServerCreatorProps> = () => {
   const [availableVersions, setAvailableVersions] = useState<AvailableVersion[]>([]);
   const [selectedType, setSelectedType] = useState<ServerType | null>(null);
   const [creationProgress, setCreationProgress] = useState<CreationProgress | null>(null);
+  const requestedTypeRef = useRef<ServerType | null>(null);
   const [recommendedPort, setRecommendedPort] = useState<number>(25565);
   
   // 使用狀態來保存表單數據
@@ -72,15 +73,20 @@ export const ServerCreator: React.FC<ServerCreatorProps> = () => {
   };
 
   const loadAvailableVersions = async (type: ServerType) => {
+    requestedTypeRef.current = type;
     setLoading(true);
     try {
       const versions = await window.electronAPI.getAvailableVersions(type);
-      setAvailableVersions(versions);
+      if (requestedTypeRef.current === type) {
+        setAvailableVersions(versions);
+      }
     } catch (error) {
       message.error(t('serverCreator.loadVersionsFailed', { type }));
       console.error('載入版本列表失敗:', error);
     } finally {
-      setLoading(false);
+      if (requestedTypeRef.current === type) {
+        setLoading(false);
+      }
     }
   };
 
@@ -154,6 +160,8 @@ export const ServerCreator: React.FC<ServerCreatorProps> = () => {
   };
 
   const handleCreate = async () => {
+    let unsubscribeProgress: (() => void) | undefined;
+
     try {
       // 驗證必要的數據是否存在
       if (!formData.name || !formData.type || !formData.version) {
@@ -187,13 +195,15 @@ export const ServerCreator: React.FC<ServerCreatorProps> = () => {
         }
       };
 
-      window.electronAPI.onCreationProgress(handleProgress);
+      unsubscribeProgress = window.electronAPI.onCreationProgress(handleProgress);
       await window.electronAPI.createServer(config);
 
     } catch (error) {
       message.error(t('serverCreator.createServer'));
       console.error('創建伺服器失敗:', error);
       setLoading(false);
+    } finally {
+      unsubscribeProgress?.();
     }
   };
 

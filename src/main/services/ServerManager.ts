@@ -1,9 +1,9 @@
 import { spawn, ChildProcess } from 'child_process';
 import { join, resolve, dirname } from 'path';
-import { readdir, stat, readFile, writeFile, access, mkdir, rm, cp } from 'fs/promises';
+import { readdir, stat, readFile, writeFile, access, mkdir, mkdtemp, rename, rm, cp } from 'fs/promises';
 import { EventEmitter } from 'events';
-import { getJavaExecutable, isWin } from '../utils/platform';
-import { ServerCreator } from './ServerCreator';
+import { getJavaExecutable, isPortAvailable, killProcessTree } from '../utils/platform';
+import { SERVER_READY_PATTERN, STARTUP_OUTPUT_TAIL_LENGTH, ServerCreator } from './ServerCreator';
 import { ServerVersionManager } from './ServerVersionManager';
 import { ServerCreationConfig, ServerType, AvailableVersion, ServerTypeInfo, WorldInfo } from '../../shared/types';
 
@@ -183,25 +183,9 @@ export class ServerInstance extends EventEmitter {
   /**
    * 強制終止行程
    */
-  private killProcess(): void {
-    if (!this.process || this.process.killed) return;
-    
-    try {
-      if (isWin && this.process.pid) {
-        // Windows 特殊處理：強制結束整個進程樹
-        console.log(`[ServerInstance] Windows 環境，執行 taskkill PID: ${this.process.pid}`);
-        const tk = spawn('taskkill', ['/F', '/T', '/PID', this.process.pid.toString()]);
-        tk.on('error', (err) => {
-          console.error(`[ServerInstance] taskkill 執行錯誤:`, err);
-          try { this.process?.kill(); } catch {}
-        });
-      } else {
-        this.process.kill('SIGKILL');
-      }
-    } catch (e) {
-      console.error(`[ServerInstance] 強制結束行程失敗:`, e);
-      // 最後嘗試普通 kill
-      try { this.process.kill(); } catch {}
+  public killProcess(): void {
+    if (this.process) {
+      killProcessTree(this.process);
     }
   }
 
@@ -251,6 +235,8 @@ export class ServerInstance extends EventEmitter {
   private setupProcessHandlers(): void {
     if (!this.process) return;
 
+    let startupOutput = '';
+
     this.process.stdout?.on('data', (data: Buffer) => {
       const lines = data.toString().split('\n').filter(line => line.trim());
       lines.forEach(line => {
@@ -262,7 +248,10 @@ export class ServerInstance extends EventEmitter {
       });
 
       // 檢測伺服器啟動完成
-      if (data.toString().includes('Done (') && data.toString().includes('s)! For help, type "help"')) {
+      if (this.info.status !== 'starting') return;
+
+      startupOutput = (startupOutput + data.toString()).slice(-STARTUP_OUTPUT_TAIL_LENGTH);
+      if (SERVER_READY_PATTERN.test(startupOutput)) {
         this.info.status = 'running';
         this.emit('statusChanged', this.info);
         this.emit('started');
@@ -345,7 +334,7 @@ export class ServerManager extends EventEmitter {
         const serverPath = join(this.serverBasePath, entry);
         const stats = await stat(serverPath);
         
-        if (stats.isDirectory()) {
+        if (stats.isDirectory() && !this.serverCreator.isCreatingAt(serverPath)) {
           this.safeConsoleLog(`[ServerManager] 解析目錄:`, entry, `(路徑: ${serverPath})`);
           const serverInfo = await this.parseServerDirectory(entry, serverPath);
           if (serverInfo) {
@@ -373,48 +362,27 @@ export class ServerManager extends EventEmitter {
 
   public async scanServersFromPath(customPath: string): Promise<ServerInfo[]> {
     try {
-      this.safeConsoleLog(`[ServerManager] 開始掃描自訂伺服器目錄: ${customPath}`);
-      
-      // 檢查目錄是否存在
-      try {
-        await access(customPath);
-      } catch {
-        this.safeConsoleError(`[ServerManager] 目錄不存在: ${customPath}`);
-        throw new Error(`目錄不存在: ${customPath}`);
-      }
-      
-      const entries = await readdir(customPath);
-      this.safeConsoleLog(`[ServerManager] 找到目錄項目: [${entries.join(', ')}]`);
-      const serverInfos: ServerInfo[] = [];
-
-      for (const entry of entries) {
-        const serverPath = join(customPath, entry);
-        const stats = await stat(serverPath);
-        
-        if (stats.isDirectory()) {
-          this.safeConsoleLog(`[ServerManager] 解析目錄:`, entry, `(路徑: ${serverPath})`);
-          const serverInfo = await this.parseServerDirectory(entry, serverPath);
-          if (serverInfo) {
-            this.safeConsoleLog('[ServerManager] 成功解析伺服器:', {
-              id: serverInfo.id,
-              name: serverInfo.name,
-              version: serverInfo.version,
-              status: serverInfo.status
-            });
-            serverInfos.push(serverInfo);
-          } else {
-            this.safeConsoleLog(`[ServerManager] 跳過目錄 ${entry} (不是有效的伺服器目錄)`);
-          }
-        }
-      }
-
-      this.safeConsoleLog('[ServerManager] 自訂路徑掃描完成，找到', serverInfos.length, '個伺服器');
-      return serverInfos;
-    } catch (error) {
-      this.safeConsoleError('掃描自訂伺服器目錄時發生錯誤:', error);
-      // 返回空陣列而不是拋出錯誤，避免前端顯示失敗訊息
+      await access(customPath);
+    } catch {
+      this.safeConsoleError(`[ServerManager] 目錄不存在: ${customPath}`);
       return [];
     }
+
+    this.setServerBasePath(customPath);
+    return this.scanServers();
+  }
+
+  public setServerBasePath(basePath: string): void {
+    const nextBasePath = resolve(basePath);
+    if (nextBasePath === this.serverBasePath) return;
+
+    const hasActiveServer = Array.from(this.servers.values()).some(server => server.info.status !== 'stopped');
+    if (hasActiveServer || this.isCreatingServer()) {
+      throw new Error('請先停止所有伺服器並等待建立完成，再切換伺服器目錄');
+    }
+
+    this.serverBasePath = nextBasePath;
+    this.servers.clear();
   }
 
   private async parseServerDirectory(dirName: string, serverPath: string): Promise<ServerInfo | null> {
@@ -425,6 +393,11 @@ export class ServerManager extends EventEmitter {
       
       if (!hasServerJar) {
         return null; // 不是有效的伺服器目錄
+      }
+
+      const loadedServer = this.servers.get(dirName);
+      if (loadedServer?.info.path === serverPath) {
+        return { ...loadedServer.info };
       }
 
       // 解析目錄名稱獲取版本信息
@@ -495,6 +468,14 @@ export class ServerManager extends EventEmitter {
     return serverInstance;
   }
 
+  public isCreatingServer(): boolean {
+    return this.serverCreator.isCreating();
+  }
+
+  public async abortServerCreation(): Promise<void> {
+    await this.serverCreator.abort();
+  }
+
   public hasRunningServers(): boolean {
     const servers = Array.from(this.servers.values());
     for (const server of servers) {
@@ -518,9 +499,7 @@ export class ServerManager extends EventEmitter {
   public forceStopAllServers(): void {
     const servers = Array.from(this.servers.values());
     for (const server of servers) {
-      if (server.info.status === 'running' && (server as any).process) {
-        (server as any).process.kill('SIGKILL');
-      }
+      server.killProcess();
     }
   }
 
@@ -1211,7 +1190,7 @@ export class ServerManager extends EventEmitter {
       throw new Error('必須選擇伺服器版本');
     }
 
-    if (config.port < 1 || config.port > 65535) {
+    if (!Number.isInteger(config.port) || config.port < 1 || config.port > 65535) {
       throw new Error('端口號必須在 1-65535 範圍內');
     }
 
@@ -1293,7 +1272,7 @@ export class ServerManager extends EventEmitter {
 
       // 尋找可用端口
       let port = defaultPort;
-      while (usedPorts.has(port)) {
+      while (usedPorts.has(port) || !(await isPortAvailable(port))) {
         port++;
         if (port > 25600) { // 避免無限循環
           break;
@@ -1589,6 +1568,10 @@ export class ServerManager extends EventEmitter {
       const targetWorldPath = join(serverPath, targetWorldName);
       const newWorldPath = join(serverPath, sourceWorldName);
 
+      if (resolve(sourcePath) === resolve(targetWorldPath)) {
+        throw new Error('來源與要替換的世界是同一個資料夾，請選擇其他世界');
+      }
+
       // 檢查新世界名稱是否與現有世界衝突（但排除被替換的目標）
       if (sourceWorldName !== targetWorldName) {
         try {
@@ -1602,31 +1585,50 @@ export class ServerManager extends EventEmitter {
         }
       }
 
-      // 刪除舊世界
-      try {
-        await access(targetWorldPath);
-        this.safeConsoleLog(`[ServerManager] 刪除被替換的世界: ${targetWorldPath}`);
-        await rm(targetWorldPath, { recursive: true, force: true });
-      } catch {
-        // 目標世界不存在，正常情況
-        this.safeConsoleLog(`[ServerManager] 被替換的世界不存在: ${targetWorldName}`);
-      }
-
-      // 複製新世界到伺服器目錄
       this.safeConsoleLog(`[ServerManager] 複製新世界: ${sourcePath} -> ${newWorldPath}`);
-      await this.copyDirectory(sourcePath, newWorldPath);
+      const workPath = await mkdtemp(join(serverPath, '.world-replace-'));
+      const incomingPath = join(workPath, 'incoming');
+      const previousPath = join(workPath, 'previous');
+      const hasPreviousWorld = await this.fileExists(targetWorldPath);
 
-      // 讀取當前 server.properties
-      const properties = await this.readServerProperties(serverId);
-      const currentLevelName = properties['level-name'] as string || 'world';
+      try {
+        await this.copyDirectory(sourcePath, incomingPath);
+        if (hasPreviousWorld) {
+          await rename(targetWorldPath, previousPath);
+        }
+        try {
+          await rename(incomingPath, newWorldPath);
 
-      // 如果被替換的世界是當前的主世界，則更新 level-name 為新的世界名稱
-      if (currentLevelName === targetWorldName) {
-        await this.updateServerProperties(serverId, {
-          'level-name': sourceWorldName
-        });
-        this.safeConsoleLog(`[ServerManager] 已更新 server.properties 中的 level-name: ${targetWorldName} -> ${sourceWorldName}`);
+          // 讀取當前 server.properties
+          const properties = await this.readServerProperties(serverId);
+          const currentLevelName = properties['level-name'] as string || 'world';
+
+          // 如果被替換的世界是當前的主世界，則更新 level-name 為新的世界名稱
+          if (currentLevelName === targetWorldName) {
+            await this.updateServerProperties(serverId, {
+              'level-name': sourceWorldName
+            });
+            this.safeConsoleLog(`[ServerManager] 已更新 server.properties 中的 level-name: ${targetWorldName} -> ${sourceWorldName}`);
+          }
+        } catch (error) {
+          if (await this.fileExists(newWorldPath)) {
+            await rename(newWorldPath, incomingPath);
+          }
+          if (hasPreviousWorld) {
+            await rename(previousPath, targetWorldPath);
+          }
+          throw error;
+        }
+      } catch (error) {
+        if (!(await this.fileExists(previousPath))) {
+          await rm(workPath, { recursive: true, force: true });
+        }
+        throw error;
       }
+
+      await rm(workPath, { recursive: true, force: true }).catch(error =>
+        this.safeConsoleError(`清理替換世界的暫存資料夾失敗: ${workPath}`, error)
+      );
 
       this.safeConsoleLog(`[ServerManager] 地圖替換完成: ${targetWorldName} -> ${sourceWorldName}`);
       return sourceWorldName;

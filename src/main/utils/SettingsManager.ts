@@ -2,7 +2,7 @@ import * as fs from 'fs/promises';
 import * as path from 'path';
 import { type LanguageCode } from '../../shared/i18n';
 
-interface AppSettings {
+export interface AppSettings {
   language: LanguageCode;
   customServerPath: string;
 }

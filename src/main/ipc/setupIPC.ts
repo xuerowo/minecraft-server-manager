@@ -1,11 +1,116 @@
 import { ipcMain, dialog, shell, BrowserWindow, Notification } from 'electron';
-import { ServerManager } from '../services/ServerManager';
+import { ServerManager, type ServerProperties } from '../services/ServerManager';
+import { SettingsManager, type AppSettings } from '../utils/SettingsManager';
+import { SystemMonitor } from '../utils/systemMonitor';
+import { type LanguageCode } from '../../shared/i18n';
+import { type ServerCreationConfig, type ServerType } from '../../shared/types';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import AdmZip from 'adm-zip';
 
-export function setupIPC(serverManager: ServerManager, mainWindow: BrowserWindow | null): void {
-  
+export function setupIPC(
+  serverManager: ServerManager,
+  settingsManager: SettingsManager,
+  mainWindow: BrowserWindow | null,
+  onLanguageChanged: (language: LanguageCode) => void
+): void {
+  const systemMonitor = new SystemMonitor();
+
+  // 設定與視窗相關 IPC 處理器
+  ipcMain.handle('settings:load', async () => {
+    try {
+      return await settingsManager.loadSettings();
+    } catch (error) {
+      console.error('載入設定失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('settings:save', async (_event, settings: AppSettings) => {
+    try {
+      await settingsManager.saveSettings(settings);
+      onLanguageChanged(settings.language);
+      return { success: true };
+    } catch (error) {
+      console.error('儲存設定失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('settings:reset', async () => {
+    try {
+      await settingsManager.resetSettings();
+      onLanguageChanged(settingsManager.getDefaultSettings().language);
+      return { success: true };
+    } catch (error) {
+      console.error('重置設定失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('window:setTitle', (_event, title: string) => {
+    mainWindow?.setTitle(title);
+  });
+
+  ipcMain.handle('system:getUsage', () => systemMonitor.getSystemUsage());
+
+  // 伺服器創建與刪除相關 IPC 處理器
+  ipcMain.handle('server:getServerTypes', () => serverManager.getServerTypes());
+
+  ipcMain.handle('server:getAvailableVersions', async (_event, type: ServerType) => {
+    try {
+      return await serverManager.getAvailableVersions(type);
+    } catch (error) {
+      console.error('獲取版本列表失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('server:isServerNameAvailable', async (_event, name: string) => {
+    try {
+      return await serverManager.isServerNameAvailable(name);
+    } catch (error) {
+      console.error('檢查伺服器名稱可用性失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('server:getRecommendedPort', async () => {
+    try {
+      return await serverManager.getRecommendedPort();
+    } catch (error) {
+      console.error('獲取推薦端口失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('server:create', async (_event, config: ServerCreationConfig) => {
+    try {
+      await serverManager.createServer(config);
+    } catch (error) {
+      console.error('創建伺服器失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('server:delete', async (_event, serverId: string) => {
+    try {
+      await serverManager.deleteServer(serverId);
+    } catch (error) {
+      console.error('刪除伺服器失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('server:getListFromPath', async (_event, customPath: string) => {
+    try {
+      return await serverManager.scanServersFromPath(customPath);
+    } catch (error) {
+      console.error('從自訂路徑獲取伺服器列表失敗:', error);
+      throw error;
+    }
+  });
+
   // 伺服器管理相關 IPC 處理器
   ipcMain.handle('server:getList', async () => {
     try {
@@ -87,7 +192,28 @@ export function setupIPC(serverManager: ServerManager, mainWindow: BrowserWindow
     }
   });
 
+  ipcMain.handle('server:updateProperties', async (_event, serverId: string, updates: Partial<ServerProperties>) => {
+    try {
+      await serverManager.updateServerProperties(serverId, updates);
+    } catch (error) {
+      console.error('更新伺服器配置失敗:', error);
+      throw error;
+    }
+  });
+
   // 檔案系統操作相關 IPC 處理器
+  ipcMain.handle('fs:openFile', async (_event, filePath: string) => {
+    try {
+      const errorMessage = await shell.openPath(filePath);
+      if (errorMessage) {
+        throw new Error(errorMessage);
+      }
+    } catch (error) {
+      console.error('開啟檔案失敗:', error);
+      throw error;
+    }
+  });
+
   ipcMain.handle('fs:selectDirectory', async () => {
     try {
       const result = await dialog.showOpenDialog(mainWindow!, {
@@ -371,6 +497,40 @@ export function setupIPC(serverManager: ServerManager, mainWindow: BrowserWindow
     }
   });
 
+  ipcMain.handle('map:selectWorldFolder', async () => {
+    try {
+      const result = await dialog.showOpenDialog(mainWindow!, {
+        title: '選擇世界資料夾',
+        properties: ['openDirectory']
+      });
+
+      return result.canceled ? null : result.filePaths[0];
+    } catch (error) {
+      console.error('選擇世界資料夾失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('map:replaceWorld', async (_event, serverId: string, sourcePath: string, targetWorldName: string) => {
+    try {
+      const newWorldName = await serverManager.replaceWorld(serverId, sourcePath, targetWorldName);
+      return { success: true, newWorldName };
+    } catch (error) {
+      console.error('替換世界失敗:', error);
+      throw error;
+    }
+  });
+
+  ipcMain.handle('map:renameWorld', async (_event, serverId: string, oldWorldName: string, newWorldName: string) => {
+    try {
+      await serverManager.renameWorld(serverId, oldWorldName, newWorldName);
+      return true;
+    } catch (error) {
+      console.error('重新命名世界失敗:', error);
+      throw error;
+    }
+  });
+
   // === 玩家管理相關 IPC 處理器 ===
   ipcMain.handle('player:getPlayerManagementData', async (_event, serverId: string) => {
     try {
@@ -470,14 +630,28 @@ export function setupIPC(serverManager: ServerManager, mainWindow: BrowserWindow
 }
 
 function setupServerEventForwarding(serverManager: ServerManager, mainWindow: BrowserWindow | null): void {
+  const sendToRenderer = (channel: string, ...args: unknown[]) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(channel, ...args);
+    }
+  };
+
   // 轉發伺服器狀態變更事件到渲染程序
   serverManager.on('serverStatusChanged', (serverInfo) => {
-    mainWindow?.webContents.send('server:statusChanged', serverInfo);
+    sendToRenderer('server:statusChanged', serverInfo);
   });
 
   // 轉發伺服器日誌事件到渲染程序
   serverManager.on('serverLog', (serverId, log) => {
-    mainWindow?.webContents.send('server:log', serverId, log);
+    sendToRenderer('server:log', serverId, log);
+  });
+
+  serverManager.on('creationProgress', (progress) => {
+    sendToRenderer('server:creationProgress', progress);
+  });
+
+  serverManager.on('serverCreated', (data) => {
+    sendToRenderer('server:serverCreated', data);
   });
 }
 

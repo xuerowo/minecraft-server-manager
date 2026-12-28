@@ -1,6 +1,6 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter as Router } from 'react-router-dom';
+import { HashRouter as Router } from 'react-router-dom';
 import { ConfigProvider, theme } from 'antd';
 import zhTW from 'antd/locale/zh_TW';
 import { App } from './App';

@@ -1,4 +1,5 @@
 import { app, BrowserWindow, Menu, shell, ipcMain, dialog } from 'electron';
+import { existsSync } from 'fs';
 import { join } from 'path';
 import { isDev, platform } from './utils/platform';
 import { setupIPC } from './ipc/setupIPC';
@@ -24,10 +25,12 @@ class MinecraftServerManager {
     // 載入設定並獲取當前語言
     const settings = await this.settingsManager.loadSettings();
     this.currentLanguage = settings.language;
+    if (settings.customServerPath && existsSync(settings.customServerPath)) {
+      this.serverManager.setServerBasePath(settings.customServerPath);
+    }
     
     this.createWindow();
     this.setupEventHandlers();
-    this.setMinecraftManagerReference();
     this.setupIPC();
     this.createMenu();
   }
@@ -87,6 +90,13 @@ class MinecraftServerManager {
 
     // 處理應用程式退出
     app.on('before-quit', async (event) => {
+      if (this.serverManager.isCreatingServer()) {
+        event.preventDefault();
+        await this.serverManager.abortServerCreation();
+        app.quit();
+        return;
+      }
+
       if (this.serverManager.hasRunningServers()) {
         event.preventDefault();
         
@@ -114,12 +124,7 @@ class MinecraftServerManager {
   }
 
   private setupIPC(): void {
-    setupIPC(this.serverManager, this.mainWindow);
-  }
-
-  public setMinecraftManagerReference(): void {
-    // 這個方法用於在 IPC 設置中引用 MinecraftManager 實例
-    (global as any).minecraftManager = this;
+    setupIPC(this.serverManager, this.settingsManager, this.mainWindow, language => this.updateMenuLanguage(language));
   }
 
   private createMenu(): void {

@@ -1,13 +1,23 @@
 import { EventEmitter } from 'events';
 import { createWriteStream, promises as fs } from 'fs';
-import { join, dirname } from 'path';
+import { spawn } from 'child_process';
+import { join } from 'path';
+import { Readable } from 'stream';
 import { pipeline } from 'stream/promises';
+import type { ReadableStream } from 'stream/web';
 import { ServerCreationConfig, CreationProgress, ServerType } from '../../shared/types';
 import { ServerVersionManager } from './ServerVersionManager';
-import { getJavaExecutable } from '../utils/platform';
+import { getJavaExecutable, killProcessTree } from '../utils/platform';
+
+export const SERVER_READY_PATTERN = /Done \([^)]*\)!/;
+export const STARTUP_OUTPUT_TAIL_LENGTH = 8000;
 
 export class ServerCreator extends EventEmitter {
+  private static readonly FIRST_RUN_TIMEOUT_MS = 5 * 60 * 1000;
+  private static readonly STOP_TIMEOUT_MS = 60 * 1000;
   private versionManager: ServerVersionManager;
+  private static readonly ABORT_TIMEOUT_MS = 10 * 1000;
+  private activeCreation: { path: string; abortController: AbortController; settled: Promise<unknown> } | null = null;
 
   constructor() {
     super();
@@ -15,38 +25,102 @@ export class ServerCreator extends EventEmitter {
   }
 
   public async createServer(config: ServerCreationConfig, serverBasePath: string): Promise<void> {
-    const serverPath = join(serverBasePath, `${config.version}-${config.name}`);
-    
+    if (this.activeCreation) {
+      throw new Error('已有伺服器正在建立中，請等待完成後再試');
+    }
+
+    const path = join(serverBasePath, `${config.version}-${config.name}`);
+    const abortController = new AbortController();
+    const creation = this.runCreation(config, serverBasePath, path, abortController.signal);
+    this.activeCreation = { path, abortController, settled: creation.catch(() => undefined) };
+
+    try {
+      await creation;
+    } finally {
+      this.activeCreation = null;
+    }
+
+    this.emitProgress('completed', 100, '伺服器創建完成！');
+    this.emit('serverCreated', { config, path });
+  }
+
+  public isCreating(): boolean {
+    return this.activeCreation !== null;
+  }
+
+  public isCreatingAt(path: string): boolean {
+    return this.activeCreation?.path === path;
+  }
+
+  public async abort(): Promise<void> {
+    if (!this.activeCreation) return;
+
+    this.activeCreation.abortController.abort(new Error('應用程式正在關閉，已取消建立伺服器'));
+    await Promise.race([
+      this.activeCreation.settled,
+      new Promise(resolve => setTimeout(resolve, ServerCreator.ABORT_TIMEOUT_MS))
+    ]);
+    this.activeCreation = null;
+  }
+
+  private async runCreation(
+    config: ServerCreationConfig,
+    serverBasePath: string,
+    serverPath: string,
+    signal: AbortSignal
+  ): Promise<void> {
+    let directoryCreated = false;
+
     try {
       this.emitProgress('downloading', 0, '開始建立伺服器...');
 
-      // 創建伺服器目錄
-      await fs.mkdir(serverPath, { recursive: true });
+      await fs.mkdir(serverBasePath, { recursive: true });
+      await this.createServerDirectory(serverPath);
+      directoryCreated = true;
 
       // 下載伺服器檔案
-      await this.downloadServerJar(config.type, config.version, serverPath);
+      await this.downloadServerJar(config.type, config.version, serverPath, signal);
 
       // 先接受 EULA（建立 eula.txt）
       await this.acceptEULA(serverPath);
 
+      await fs.writeFile(join(serverPath, 'server.properties'), `server-port=${config.port}\n`);
+
       // 讓 server.jar 在首次運行時自動生成配置檔案
-      await this.generateServerConfig(serverPath, config.type);
+      await this.generateServerConfig(serverPath, config.type, signal);
 
       // 生成啟動腳本（可選）
       if (config.type !== 'spigot') { // Spigot 需要額外處理
         await this.generateStartScript(config, serverPath);
       }
 
-      this.emitProgress('completed', 100, '伺服器創建完成！');
-      this.emit('serverCreated', { config, path: serverPath });
-
     } catch (error) {
-      this.emitProgress('error', 0, '創建伺服器時發生錯誤', error instanceof Error ? error.message : String(error));
+      let failure = error instanceof Error ? error : new Error(String(error));
+      if (directoryCreated) {
+        try {
+          await fs.rm(serverPath, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+        } catch (cleanupError) {
+          console.error('清理未完成的伺服器目錄失敗:', cleanupError);
+          failure = new Error(`${failure.message}\n未完成的目錄無法自動清除，請手動刪除: ${serverPath}`);
+        }
+      }
+      this.emitProgress('error', 0, '創建伺服器時發生錯誤', failure.message);
+      throw failure;
+    }
+  }
+
+  private async createServerDirectory(serverPath: string): Promise<void> {
+    try {
+      await fs.mkdir(serverPath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'EEXIST') {
+        throw new Error(`伺服器目錄已存在: ${serverPath}`);
+      }
       throw error;
     }
   }
 
-  private async downloadServerJar(type: ServerType, version: string, serverPath: string): Promise<void> {
+  private async downloadServerJar(type: ServerType, version: string, serverPath: string, signal: AbortSignal): Promise<void> {
     this.emitProgress('downloading', 10, `正在獲取 ${type} ${version} 的下載連結...`);
 
     try {
@@ -57,8 +131,6 @@ export class ServerCreator extends EventEmitter {
       let jarFileName = 'server.jar';
       if (type === 'spigot') {
         jarFileName = 'BuildTools.jar';
-      } else if (type === 'fabric') {
-        jarFileName = 'fabric-server.jar';
       } else if (type === 'forge') {
         jarFileName = 'forge-installer.jar';
       }
@@ -67,47 +139,26 @@ export class ServerCreator extends EventEmitter {
       
       // 下載檔案
       const response = await fetch(downloadUrl, {
+        signal,
         headers: {
           'User-Agent': 'minecraft-server-manager/1.0.0 (https://github.com/yourname/minecraft-server-manager)'
         }
       });
 
-      if (!response.ok) {
+      if (!response.ok || !response.body) {
         throw new Error(`下載失敗: ${response.statusText}`);
       }
 
       const totalSize = parseInt(response.headers.get('content-length') || '0');
       let downloadedSize = 0;
 
-      const fileStream = createWriteStream(jarPath);
-      
-      if (response.body) {
-        const reader = response.body.getReader();
-        
-        try {
-          while (true) {
-            const { done, value } = await reader.read();
-            
-            if (done) break;
-            
-            fileStream.write(Buffer.from(value));
-            downloadedSize += value.length;
-            
-            const progress = totalSize > 0 ? Math.round((downloadedSize / totalSize) * 60) + 20 : 50;
-            this.emitProgress('downloading', progress, `正在下載... ${this.formatBytes(downloadedSize)}/${this.formatBytes(totalSize)}`);
-          }
-        } finally {
-          reader.releaseLock();
-        }
-      }
-
-      fileStream.end();
-      
-      // 等待寫入完成
-      await new Promise<void>((resolve, reject) => {
-        fileStream.on('finish', () => resolve());
-        fileStream.on('error', reject);
+      const body = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
+      body.on('data', (chunk: Uint8Array) => {
+        downloadedSize += chunk.length;
+        const progress = totalSize > 0 ? Math.round((downloadedSize / totalSize) * 60) + 20 : 50;
+        this.emitProgress('downloading', progress, `正在下載... ${this.formatBytes(downloadedSize)}/${this.formatBytes(totalSize)}`);
       });
+      await pipeline(body, createWriteStream(jarPath), { signal });
 
       this.emitProgress('downloading', 80, '下載完成');
 
@@ -205,163 +256,89 @@ java -jar forge-installer.jar --installServer
     this.emit('progress', progressData);
   }
 
-  private async generateServerConfig(serverPath: string, serverType: ServerType): Promise<void> {
-    // 對於特殊類型的伺服器（Spigot、Fabric、Forge），跳過自動配置生成
-    if (serverType === 'spigot' || serverType === 'fabric' || serverType === 'forge') {
+  private async generateServerConfig(serverPath: string, serverType: ServerType, signal: AbortSignal): Promise<void> {
+    // 對於特殊類型的伺服器（Spigot、Forge），跳過自動配置生成
+    if (serverType === 'spigot' || serverType === 'forge') {
       this.emitProgress('configuring', 85, `${serverType} 伺服器需要手動配置，跳過自動生成`);
       return;
     }
 
     this.emitProgress('configuring', 85, '首次運行伺服器以生成所有配置檔案...');
 
-    const { spawn } = require('child_process');
-    const { join } = require('path');
-    const { existsSync, readdir } = require('fs');
+    signal.throwIfAborted();
 
-    // 尋找伺服器 jar 檔案
-    let jarPath: string;
-    try {
-      const files = await fs.readdir(serverPath);
-      // 尋找 jar 檔案，優先選擇包含 "server" 的檔案，否則選擇第一個 jar 檔案
-      let jarFile = files.find(file => file.endsWith('.jar') && file.includes('server'));
-      if (!jarFile) {
-        jarFile = files.find(file => file.endsWith('.jar'));
-      }
-
-      if (!jarFile) {
-        this.emitProgress('configuring', 90, '未找到伺服器 jar 檔案，跳過配置生成');
-        return;
-      }
-
-      jarPath = join(serverPath, jarFile);
-    } catch (error) {
-      this.emitProgress('configuring', 90, '讀取目錄失敗，跳過配置生成');
-      return;
-    }
-
-    return new Promise<void>((resolve, reject) => {
-      // 啟動伺服器來生成配置檔案
-      const process = spawn(getJavaExecutable(), ['-Xms512M', '-Xmx1G', '-jar', jarPath, 'nogui'], {
+    await new Promise<void>((resolve, reject) => {
+      const server = spawn(getJavaExecutable(), ['-Xms512M', '-Xmx1G', '-jar', 'server.jar', 'nogui'], {
         cwd: serverPath,
         stdio: ['pipe', 'pipe', 'pipe']
       });
 
-      let allConfigsGenerated = false;
-      let stopSent = false;
-      let serverReady = false;
+      let output = '';
+      let ready = false;
+      let timedOut = false;
+      let stopTimer: NodeJS.Timeout | undefined;
 
-      // 檢查所有必要的配置檔案是否已生成
-      const checkAllConfigs = () => {
-        const requiredFiles = [
-          'server.properties',
-          'logs/latest.log',
-          'usercache.json'
-        ];
+      const handleAbort = () => killProcessTree(server);
+      signal.addEventListener('abort', handleAbort);
 
-        const optionalFiles = [
-          'ops.json',
-          'whitelist.json',
-          'banned-players.json',
-          'banned-ips.json'
-        ];
+      const cleanup = () => {
+        clearTimeout(startupTimer);
+        clearTimeout(stopTimer);
+        signal.removeEventListener('abort', handleAbort);
+      };
 
-        // 檢查必要檔案（eula.txt 已經在之前建立了）
-        const allRequiredExist = requiredFiles.every(file =>
-          existsSync(join(serverPath, file))
-        );
+      const startupTimer = setTimeout(() => {
+        timedOut = true;
+        killProcessTree(server);
+      }, ServerCreator.FIRST_RUN_TIMEOUT_MS);
 
-        // 檢查至少一個可選檔案（表示伺服器已完成初始化）
-        const someOptionalExist = optionalFiles.some(file =>
-          existsSync(join(serverPath, file))
-        );
+      const handleOutput = (data: Buffer) => {
+        output = (output + data.toString()).slice(-STARTUP_OUTPUT_TAIL_LENGTH);
 
-        if (allRequiredExist && (someOptionalExist || serverReady)) {
-          allConfigsGenerated = true;
-
-          // 發送停止指令
-          if (!stopSent && process.stdin.writable) {
-            stopSent = true;
-            this.emitProgress('configuring', 88, '所有配置檔案生成完成，正在停止伺服器...');
-            process.stdin.write('stop\n');
-
-            // 等待伺服器停止
-            setTimeout(() => {
-              if (!process.killed) {
-                process.kill();
-              }
-              resolve();
-            }, 5000);
-          }
+        if (!ready && SERVER_READY_PATTERN.test(output)) {
+          ready = true;
+          clearTimeout(startupTimer);
+          this.emitProgress('configuring', 88, '所有配置檔案生成完成，正在停止伺服器...');
+          server.stdin.write('stop\n');
+          stopTimer = setTimeout(() => killProcessTree(server), ServerCreator.STOP_TIMEOUT_MS);
         }
       };
 
-      // 定期檢查配置檔案
-      const configCheckInterval = setInterval(checkAllConfigs, 1000);
+      server.stdout.on('data', handleOutput);
+      server.stderr.on('data', handleOutput);
+      server.stdin.on('error', error => console.error('傳送停止指令失敗:', error));
 
-      // 處理輸出
-      process.stdout.on('data', (data: Buffer) => {
-        const output = data.toString();
-        console.log('伺服器輸出:', output.trim());
-
-        // 當伺服器準備好時設置標誌並檢查配置
-        if (output.includes('Done') || output.includes('準備就緒') || output.includes('For help')) {
-          serverReady = true;
-          checkAllConfigs();
-        }
-
-        // 如果伺服器啟動失敗，直接停止
-        if (output.includes('FAILED') || output.includes('錯誤') || output.includes('Error')) {
-          clearInterval(configCheckInterval);
-          process.kill();
-          reject(new Error('伺服器啟動失敗，無法生成配置檔案'));
-        }
+      server.on('error', error => {
+        cleanup();
+        reject(new Error(`啟動伺服器失敗，請確認已安裝 Java: ${error.message}`));
       });
 
-      process.stderr.on('data', (data: Buffer) => {
-        const errorOutput = data.toString();
-        console.error('伺服器錯誤:', errorOutput.trim());
+      server.on('close', code => {
+        cleanup();
 
-        // 忽略一些常見的非錯誤訊息
-        if (!errorOutput.includes('WARN') && !errorOutput.includes('INFO')) {
-          console.error('伺服器嚴重錯誤:', errorOutput);
+        if (signal.aborted) {
+          reject(signal.reason);
+          return;
         }
-      });
 
-      process.on('close', (code: number | null) => {
-        clearInterval(configCheckInterval);
-
-        if (allConfigsGenerated) {
+        if (ready && code === 0) {
           this.emitProgress('configuring', 90, '所有配置檔案生成完成');
           resolve();
-        } else if (code !== 0) {
-          reject(new Error(`伺服器異常退出，代碼: ${code}`));
-        } else {
-          // 正常退出但沒有生成所有配置，檢查哪些檔案已經存在
-          const requiredFiles = ['server.properties', 'logs/latest.log', 'usercache.json'];
-          const existingFiles = requiredFiles.filter(file => existsSync(join(serverPath, file)));
-
-          if (existingFiles.length > 0) {
-            this.emitProgress('configuring', 90, `部分配置檔案已生成: ${existingFiles.join(', ')}`);
-            resolve();
-          } else {
-            reject(new Error('伺服器正常退出但未生成任何配置檔案'));
-          }
+          return;
         }
-      });
 
-      process.on('error', (error: Error) => {
-        clearInterval(configCheckInterval);
-        reject(new Error(`啟動伺服器失敗: ${error.message}`));
-      });
-
-      // 設置超時（60秒）
-      setTimeout(() => {
-        if (!allConfigsGenerated) {
-          clearInterval(configCheckInterval);
-          process.kill();
-          reject(new Error('生成配置檔案超時'));
+        console.error('伺服器首次啟動失敗:', output);
+        const unsupportedJava = /UnsupportedClassVersionError|requires (?:running the server with )?Java/i.test(output);
+        let reason = `伺服器異常退出，代碼: ${code}`;
+        if (timedOut) {
+          reason = '生成配置檔案超時';
+        } else if (unsupportedJava) {
+          reason = '目前的 Java 版本不支援此伺服器版本，請安裝較新的 Java';
+        } else if (/FAILED TO BIND TO PORT/i.test(output)) {
+          reason = '連接埠已被其他程式占用，請改用其他連接埠';
         }
-      }, 60000);
+        reject(new Error(`${reason}\n${output.trim().split('\n').slice(-5).join('\n')}`));
+      });
     });
   }
 

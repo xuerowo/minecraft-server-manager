@@ -5,32 +5,63 @@ interface SystemUsage {
   memoryUsage: number;
   totalMemory: number;
   freeMemory: number;
+  usedMemory: number;
   uptime: number;
+  formatted: {
+    cpuUsage: string;
+    memoryUsage: string;
+    totalMemory: string;
+    usedMemory: string;
+    freeMemory: string;
+    uptime: string;
+  };
 }
 
 export class SystemMonitor {
-  private previousCpuInfo: os.CpuInfo[] = [];
-  
-  constructor() {
-    this.previousCpuInfo = [];
-  }
+  private previousCpuTimes = this.readCpuTimes();
 
   getSystemUsage(): SystemUsage {
     const totalMemory = os.totalmem();
     const freeMemory = os.freemem();
-    const memoryUsage = ((totalMemory - freeMemory) / totalMemory) * 100;
-    
-    // 使用更簡單的 CPU 使用率計算
-    // 對於演示目的，使用一個簡單的模擬值
-    const cpuUsage = Math.random() * 30 + 5; // 5-35% 的隨機值
-    
+    const usedMemory = totalMemory - freeMemory;
+    const memoryUsage = Math.round((usedMemory / totalMemory) * 10000) / 100;
+    const cpuUsage = this.getCpuUsage();
+    const uptime = os.uptime();
+
     return {
-      cpuUsage: Math.round(cpuUsage * 100) / 100, // 四捨五入到小數點後兩位
-      memoryUsage: Math.round(memoryUsage * 100) / 100,
-      totalMemory: totalMemory,
-      freeMemory: freeMemory,
-      uptime: os.uptime()
+      cpuUsage,
+      memoryUsage,
+      totalMemory,
+      freeMemory,
+      usedMemory,
+      uptime,
+      formatted: {
+        cpuUsage: `${cpuUsage}%`,
+        memoryUsage: `${memoryUsage}%`,
+        totalMemory: this.formatBytes(totalMemory),
+        usedMemory: this.formatBytes(usedMemory),
+        freeMemory: this.formatBytes(freeMemory),
+        uptime: this.formatUptime(uptime)
+      }
     };
+  }
+
+  private getCpuUsage(): number {
+    const current = this.readCpuTimes();
+    const total = current.total - this.previousCpuTimes.total;
+    const idle = current.idle - this.previousCpuTimes.idle;
+    this.previousCpuTimes = current;
+    return total > 0 ? Math.round((1 - idle / total) * 10000) / 100 : 0;
+  }
+
+  private readCpuTimes(): { idle: number; total: number } {
+    return os.cpus().reduce(
+      (sum, { times }) => ({
+        idle: sum.idle + times.idle,
+        total: sum.total + times.user + times.nice + times.sys + times.idle + times.irq
+      }),
+      { idle: 0, total: 0 }
+    );
   }
 
   formatBytes(bytes: number): string {

@@ -28,3 +28,6 @@ servers/
 # Scripts artifacts
 scripts/all_keys.txt
 scripts/current_keys.txt
+
+# Agent working files
+agent-work/

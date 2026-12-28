@@ -25,35 +25,15 @@ interface PaperVersionResponse {
   };
 }
 
-interface PaperBuildsResponse {
-  project_id: string;
-  project_name: string;
-  version: string;
-  builds: Array<{
-    build: number;
-    time: string;
-    channel: string;
-    promoted: boolean;
-    changes: Array<{
-      commit: string;
-      summary: string;
-      message: string;
-    }>;
-    downloads: {
-      application?: {
-        name: string;
-        sha256: string;
-      };
-      'server:default'?: {
-        name: string;
-        sha256: string;
-      };
-    };
-  }>;
+interface PaperBuild {
+  id: number;
+  channel: string;
+  downloads: Record<string, { name: string; url: string }>;
 }
 
 export class ServerVersionManager extends EventEmitter {
   private cache = new Map<string, { data: any; timestamp: number }>();
+  private static readonly OLDEST_FORGE_INSTALLER_VERSION = '1.5.2';
   private readonly cacheExpiry = 15 * 60 * 1000; // 15分鐘快取
 
   constructor() {
@@ -241,19 +221,8 @@ export class ServerVersionManager extends EventEmitter {
       // 按版本號排序（新版本在前）
       const sortedVersions = allVersions
         .filter(version => /^\d+\.\d+(\.\d+)?$/.test(version)) // 只保留正式版本格式
-        .sort((a, b) => {
-          const aparts = a.split('.').map(Number);
-          const bparts = b.split('.').map(Number);
-          
-          // 比較主版本
-          if (aparts[0] !== bparts[0]) return bparts[0] - aparts[0];
-          // 比較次版本
-          if (aparts[1] !== bparts[1]) return bparts[1] - aparts[1];
-          // 比較修訂版本
-          return (bparts[2] || 0) - (aparts[2] || 0);
-        })
-        // 顯示所有版本
-      
+        .sort((a, b) => this.compareVersions(b, a));
+
       console.log('[ServerVersionManager] 排序後版本:', sortedVersions);
       
       const result = sortedVersions.map(version => ({
@@ -273,60 +242,10 @@ export class ServerVersionManager extends EventEmitter {
   }
 
   private async getSpigotVersions(): Promise<AvailableVersion[]> {
-    // Spigot 沒有官方 API，使用常見版本列表（擴展到更多版本）
-    const commonVersions = [
-      // 1.21.x
-      '1.21.8', '1.21.7', '1.21.6', '1.21.5', '1.21.4', '1.21.3', '1.21.2', '1.21.1', '1.21',
-      // 1.20.x
-      '1.20.6', '1.20.5', '1.20.4', '1.20.3', '1.20.2', '1.20.1', '1.20',
-      // 1.19.x
-      '1.19.4', '1.19.3', '1.19.2', '1.19.1', '1.19',
-      // 1.18.x
-      '1.18.2', '1.18.1', '1.18',
-      // 1.17.x
-      '1.17.1', '1.17',
-      // 1.16.x
-      '1.16.5', '1.16.4', '1.16.3', '1.16.2', '1.16.1', '1.16',
-      // 1.15.x
-      '1.15.2', '1.15.1', '1.15',
-      // 1.14.x
-      '1.14.4', '1.14.3', '1.14.2', '1.14.1', '1.14',
-      // 1.13.x
-      '1.13.2', '1.13.1', '1.13',
-      // 1.12.x
-      '1.12.2', '1.12.1', '1.12',
-      // 1.11.x
-      '1.11.2', '1.11.1', '1.11',
-      // 1.10.x
-      '1.10.2', '1.10.1', '1.10',
-      // 1.9.x
-      '1.9.4', '1.9.3', '1.9.2', '1.9.1', '1.9',
-      // 1.8.x
-      '1.8.9', '1.8.8', '1.8.7', '1.8.6', '1.8.5', '1.8.4', '1.8.3', '1.8.2', '1.8.1', '1.8',
-      // 1.7.x
-      '1.7.10', '1.7.9', '1.7.8', '1.7.7', '1.7.6', '1.7.5', '1.7.4', '1.7.2',
-      // 1.6.x
-      '1.6.4', '1.6.2', '1.6.1',
-      // 1.5.x
-      '1.5.2', '1.5.1',
-      // 1.4.x
-      '1.4.7', '1.4.6', '1.4.5', '1.4.4', '1.4.2',
-      // 1.3.x
-      '1.3.2', '1.3.1',
-      // 1.2.x
-      '1.2.5', '1.2.4', '1.2.3', '1.2.2', '1.2.1',
-      // 1.1.x
-      '1.1',
-      // 1.0.x
-      '1.0.1', '1.0.0'
-    ];
-
-    return commonVersions.map(version => ({
-      id: version,
-      type: 'release' as const,
-      releaseTime: new Date().toISOString(),
-      stable: true
-    }));
+    const response = await this.fetchOk('https://hub.spigotmc.org/versions/', '獲取 Spigot 版本清單失敗');
+    const html = await response.text();
+    const versions = Array.from(html.matchAll(/href="(\d+\.\d+(?:\.\d+)?)\.json"/g), match => match[1]);
+    return this.toReleaseVersions(versions);
   }
 
   private async getFabricVersions(): Promise<AvailableVersion[]> {
@@ -355,60 +274,55 @@ export class ServerVersionManager extends EventEmitter {
   }
 
   private async getForgeVersions(): Promise<AvailableVersion[]> {
-    // Forge API 較複雜，使用常見版本列表（擴展到更多版本）
-    const commonVersions = [
-      // 1.21.x
-      '1.21.8', '1.21.7', '1.21.6', '1.21.5', '1.21.4', '1.21.3', '1.21.2', '1.21.1', '1.21',
-      // 1.20.x
-      '1.20.6', '1.20.5', '1.20.4', '1.20.3', '1.20.2', '1.20.1', '1.20',
-      // 1.19.x
-      '1.19.4', '1.19.3', '1.19.2', '1.19.1', '1.19',
-      // 1.18.x
-      '1.18.2', '1.18.1', '1.18',
-      // 1.17.x
-      '1.17.1', '1.17',
-      // 1.16.x
-      '1.16.5', '1.16.4', '1.16.3', '1.16.2', '1.16.1', '1.16',
-      // 1.15.x
-      '1.15.2', '1.15.1', '1.15',
-      // 1.14.x
-      '1.14.4', '1.14.3', '1.14.2', '1.14.1', '1.14',
-      // 1.13.x
-      '1.13.2', '1.13.1', '1.13',
-      // 1.12.x
-      '1.12.2', '1.12.1', '1.12',
-      // 1.11.x
-      '1.11.2', '1.11.1', '1.11',
-      // 1.10.x
-      '1.10.2', '1.10.1', '1.10',
-      // 1.9.x
-      '1.9.4', '1.9.3', '1.9.2', '1.9.1', '1.9',
-      // 1.8.x
-      '1.8.9', '1.8.8', '1.8.7', '1.8.6', '1.8.5', '1.8.4', '1.8.3', '1.8.2', '1.8.1', '1.8',
-      // 1.7.x
-      '1.7.10', '1.7.9', '1.7.8', '1.7.7', '1.7.6', '1.7.5', '1.7.4', '1.7.2',
-      // 1.6.x
-      '1.6.4', '1.6.2', '1.6.1',
-      // 1.5.x
-      '1.5.2', '1.5.1',
-      // 1.4.x
-      '1.4.7', '1.4.6', '1.4.5', '1.4.4', '1.4.2',
-      // 1.3.x
-      '1.3.2', '1.3.1',
-      // 1.2.x
-      '1.2.5', '1.2.4', '1.2.3', '1.2.2', '1.2.1',
-      // 1.1.x
-      '1.1',
-      // 1.0.x
-      '1.0.1', '1.0.0'
-    ];
+    const builds = await this.getForgeBuilds();
+    const versions = Object.keys(builds).filter(version =>
+      /^\d+\.\d+(\.\d+)?$/.test(version) &&
+      this.compareVersions(version, ServerVersionManager.OLDEST_FORGE_INSTALLER_VERSION) >= 0
+    );
+    return this.toReleaseVersions(versions);
+  }
 
-    return commonVersions.map(version => ({
-      id: version,
-      type: 'release' as const,
-      releaseTime: new Date().toISOString(),
-      stable: true
-    }));
+  private async getForgeBuilds(): Promise<Record<string, string[]>> {
+    const response = await this.fetchOk(
+      'https://files.minecraftforge.net/net/minecraftforge/forge/maven-metadata.json',
+      '獲取 Forge 版本清單失敗'
+    );
+    return await response.json() as Record<string, string[]>;
+  }
+
+  private toReleaseVersions(versions: string[]): AvailableVersion[] {
+    if (versions.length === 0) {
+      throw new Error('版本清單是空的，來源格式可能已變更');
+    }
+
+    return [...versions]
+      .sort((a, b) => this.compareVersions(b, a))
+      .map(version => ({
+        id: version,
+        type: 'release' as const,
+        releaseTime: new Date().toISOString(),
+        stable: true
+      }));
+  }
+
+  private compareVersions(a: string, b: string): number {
+    const aParts = a.split('.').map(Number);
+    const bParts = b.split('.').map(Number);
+    return aParts[0] - bParts[0] || aParts[1] - bParts[1] || (aParts[2] || 0) - (bParts[2] || 0);
+  }
+
+  private async fetchOk(url: string, errorMessage: string): Promise<Response> {
+    const response = await fetch(url, {
+      headers: {
+        'User-Agent': 'minecraft-server-manager/1.0.0 (https://github.com/yourname/minecraft-server-manager)'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`${errorMessage}: ${response.status} ${response.statusText}`);
+    }
+
+    return response;
   }
 
   private async getVanillaDownloadUrl(version: string): Promise<string> {
@@ -417,24 +331,19 @@ export class ServerVersionManager extends EventEmitter {
   }
 
   private async getPaperDownloadUrl(version: string): Promise<string> {
-    const buildsResponse = await fetch(`https://fill.papermc.io/v3/projects/paper/versions/${version}/builds`, {
-      headers: {
-        'User-Agent': 'minecraft-server-manager/1.0.0 (https://github.com/yourname/minecraft-server-manager)'
-      }
-    });
+    const response = await this.fetchOk(
+      `https://fill.papermc.io/v3/projects/paper/versions/${version}/builds`,
+      `獲取 Paper ${version} 構建列表失敗`
+    );
+    const builds = await response.json() as PaperBuild[];
+    const build = builds.find(candidate => candidate.channel === 'STABLE') || builds[0];
+    const url = build?.downloads['server:default']?.url;
 
-    if (!buildsResponse.ok) {
-      throw new Error(`獲取 Paper ${version} 構建列表失敗: ${buildsResponse.statusText}`);
-    }
-
-    const builds = await buildsResponse.json() as PaperBuildsResponse;
-    const stableBuild = builds.builds.find(build => build.channel === 'STABLE') || builds.builds[0];
-
-    if (!stableBuild || !stableBuild.downloads['server:default']) {
+    if (!url) {
       throw new Error(`找不到 Paper ${version} 的下載檔案`);
     }
 
-    return `https://fill.papermc.io/v3/projects/paper/versions/${version}/builds/${stableBuild.build}/downloads/${stableBuild.downloads['server:default'].name}`;
+    return url;
   }
 
   private async getSpigotDownloadUrl(version: string): Promise<string> {
@@ -475,9 +384,14 @@ export class ServerVersionManager extends EventEmitter {
   }
 
   private async getForgeDownloadUrl(version: string): Promise<string> {
-    // Forge 下載較複雜，這裡先返回 Forge MDK 或 Installer 的基本 URL 格式
-    // 實際實作時需要查詢 Forge 的 API 獲取確切版本
-    return `https://maven.minecraftforge.net/net/minecraftforge/forge/${version}-latest/forge-${version}-latest-installer.jar`;
+    const builds = await this.getForgeBuilds();
+    const build = builds[version]?.at(-1);
+
+    if (!build) {
+      throw new Error(`找不到 Forge ${version} 的下載檔案`);
+    }
+
+    return `https://maven.minecraftforge.net/net/minecraftforge/forge/${build}/forge-${build}-installer.jar`;
   }
 
   private async getVanillaVersionManifest(version: string): Promise<any> {

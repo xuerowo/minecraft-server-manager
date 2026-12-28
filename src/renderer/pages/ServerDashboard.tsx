@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Row, 
   Col, 
@@ -71,6 +71,7 @@ export const ServerDashboard: React.FC = () => {
   const [serverTypes, setServerTypes] = useState<ServerTypeInfo[]>([]);
   const [availableVersions, setAvailableVersions] = useState<AvailableVersion[]>([]);
   const [selectedType, setSelectedType] = useState<ServerType | null>(null);
+  const requestedTypeRef = useRef<ServerType | null>(null);
   const [creationProgress, setCreationProgress] = useState<CreationProgress | null>(null);
   const [recommendedPort, setRecommendedPort] = useState<number>(25565);
   const [formData, setFormData] = useState<Partial<ServerCreationConfig>>({
@@ -226,8 +227,6 @@ export const ServerDashboard: React.FC = () => {
     try {
       const selectedPath = await window.electronAPI.selectDirectory();
       if (selectedPath) {
-        setCurrentServerPath(selectedPath);
-        
         // 檢查方法是否可用
         if (typeof window.electronAPI.getServerListFromPath !== 'function') {
           throw new Error('getServerListFromPath 方法不可用，請重啟應用程式');
@@ -235,6 +234,7 @@ export const ServerDashboard: React.FC = () => {
         
         // 從選定的路徑掃描伺服器
         const serversFromPath = await window.electronAPI.getServerListFromPath(selectedPath);
+        setCurrentServerPath(selectedPath);
         setServers(serversFromPath);
         
         // 保存選擇的路徑到設定
@@ -266,15 +266,21 @@ export const ServerDashboard: React.FC = () => {
   };
 
   const loadAvailableVersions = async (type: ServerType) => {
+    requestedTypeRef.current = type;
+    setAvailableVersions([]);
     setCreationLoading(true);
     try {
       const versions = await window.electronAPI.getAvailableVersions(type);
-      setAvailableVersions(versions);
+      if (requestedTypeRef.current === type) {
+        setAvailableVersions(versions);
+      }
     } catch (error) {
       message.error(`載入 ${type} 版本列表失敗`);
       console.error('載入版本列表失敗:', error);
     } finally {
-      setCreationLoading(false);
+      if (requestedTypeRef.current === type) {
+        setCreationLoading(false);
+      }
     }
   };
 
@@ -295,6 +301,8 @@ export const ServerDashboard: React.FC = () => {
   };
 
   const handleCreateServer = async () => {
+    let unsubscribeProgress: (() => void) | undefined;
+
     try {
       // 驗證必要的數據是否存在
       if (!formData.name || !formData.type || !formData.version) {
@@ -322,19 +330,18 @@ export const ServerDashboard: React.FC = () => {
           setCreationLoading(false);
           setCreateModalVisible(false);
           handleRefresh(); // 刷新伺服器列表
-        } else if (progress.step === 'error') {
-          message.error(`創建失敗: ${progress.error}`);
-          setCreationLoading(false);
         }
       };
 
-      window.electronAPI.onCreationProgress(handleProgress);
+      unsubscribeProgress = window.electronAPI.onCreationProgress(handleProgress);
       await window.electronAPI.createServer(config);
 
-    } catch (error) {
-      message.error('創建伺服器失敗');
+    } catch (error: any) {
+      message.error(`創建失敗: ${error.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')}`);
       console.error('創建伺服器失敗:', error);
       setCreationLoading(false);
+    } finally {
+      unsubscribeProgress?.();
     }
   };
 
