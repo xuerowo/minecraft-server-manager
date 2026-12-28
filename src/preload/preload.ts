@@ -64,7 +64,7 @@ export interface ElectronAPI {
   // 伺服器管理
   getServerList: () => Promise<ServerInfo[]>;
   getServerListFromPath: (customPath: string) => Promise<ServerInfo[]>;
-  startServer: (serverId: string, javaArgs?: string[]) => Promise<void>;
+  startServer: (serverId: string) => Promise<void>;
   stopServer: (serverId: string) => Promise<void>;
   sendServerCommand: (serverId: string, command: string) => Promise<void>;
   getServerLogs: (serverId: string, lines?: number) => Promise<string[]>;
@@ -153,8 +153,7 @@ const electronAPI: ElectronAPI = {
   // 伺服器管理
   getServerList: () => ipcRenderer.invoke('server:getList'),
   getServerListFromPath: (customPath: string) => ipcRenderer.invoke('server:getListFromPath', customPath),
-  startServer: (serverId: string, javaArgs?: string[]) => 
-    ipcRenderer.invoke('server:start', serverId, javaArgs),
+  startServer: (serverId: string) => ipcRenderer.invoke('server:start', serverId),
   stopServer: (serverId: string) => ipcRenderer.invoke('server:stop', serverId),
   sendServerCommand: (serverId: string, command: string) => 
     ipcRenderer.invoke('server:sendCommand', serverId, command),

@@ -317,7 +317,7 @@ export const ServerDashboard: React.FC = () => {
         port: formData.port || recommendedPort,
         minMemory: formData.minMemory || '1G',
         maxMemory: formData.maxMemory || '2G',
-        javaArgs: formData.javaArgs || []
+        javaArgs: (formData.javaArgs || []).filter(Boolean)
       };
 
       setCreationLoading(true);
@@ -695,6 +695,15 @@ export const ServerDashboard: React.FC = () => {
               />
             </Col>
           </Row>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">{t('serverCreator.javaArgs')}</label>
+            <Input
+              placeholder={t('serverCreator.javaArgsPlaceholder')}
+              value={formData.javaArgs?.join(' ')}
+              onChange={(e) => setFormData(prev => ({ ...prev, javaArgs: e.target.value.split(' ') }))}
+            />
+          </div>
 
           {creationProgress && (
             <div>

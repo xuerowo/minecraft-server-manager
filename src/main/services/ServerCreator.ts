@@ -7,6 +7,7 @@ import { pipeline } from 'stream/promises';
 import type { ReadableStream } from 'stream/web';
 import { ServerCreationConfig, CreationProgress, ServerType } from '../../shared/types';
 import { ServerVersionManager } from './ServerVersionManager';
+import { buildJavaCommand, escapeBatch, readJvmArgs } from '../utils/launchScript';
 import { getJavaExecutable, killProcessTree } from '../utils/platform';
 
 export const SERVER_READY_PATTERN = /Done \([^)]*\)!/;
@@ -86,13 +87,13 @@ export class ServerCreator extends EventEmitter {
 
       await fs.writeFile(join(serverPath, 'server.properties'), `server-port=${config.port}\n`);
 
-      // 讓 server.jar 在首次運行時自動生成配置檔案
-      await this.generateServerConfig(serverPath, config.type, signal);
-
       // 生成啟動腳本（可選）
       if (config.type !== 'spigot') { // Spigot 需要額外處理
         await this.generateStartScript(config, serverPath);
       }
+
+      // 讓 server.jar 在首次運行時自動生成配置檔案
+      await this.generateServerConfig(serverPath, config.type, signal);
 
     } catch (error) {
       let failure = error instanceof Error ? error : new Error(String(error));
@@ -220,7 +221,7 @@ java -jar forge-installer.jar --installServer
     const batContent = [
       '@echo off',
       'title Minecraft Server',
-      `java ${config.javaArgs?.join(' ') || ''} -Xms${config.minMemory} -Xmx${config.maxMemory} -jar server.jar nogui`,
+      escapeBatch(buildJavaCommand(config)),
       'pause'
     ];
 
@@ -231,7 +232,7 @@ java -jar forge-installer.jar --installServer
       '#!/bin/bash',
       '# Minecraft Server Start Script',
       '',
-      `java ${config.javaArgs?.join(' ') || ''} -Xms${config.minMemory} -Xmx${config.maxMemory} -jar server.jar nogui`,
+      buildJavaCommand(config),
       ''
     ];
 
@@ -265,10 +266,11 @@ java -jar forge-installer.jar --installServer
 
     this.emitProgress('configuring', 85, '首次運行伺服器以生成所有配置檔案...');
 
+    const jvmArgs = await readJvmArgs(serverPath);
     signal.throwIfAborted();
 
     await new Promise<void>((resolve, reject) => {
-      const server = spawn(getJavaExecutable(), ['-Xms512M', '-Xmx1G', '-jar', 'server.jar', 'nogui'], {
+      const server = spawn(getJavaExecutable(), [...jvmArgs, '-jar', 'server.jar', 'nogui'], {
         cwd: serverPath,
         stdio: ['pipe', 'pipe', 'pipe']
       });

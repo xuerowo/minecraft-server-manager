@@ -5,6 +5,7 @@ import { EventEmitter } from 'events';
 import { getJavaExecutable, isPortAvailable, killProcessTree } from '../utils/platform';
 import { SERVER_READY_PATTERN, STARTUP_OUTPUT_TAIL_LENGTH, ServerCreator } from './ServerCreator';
 import { ServerVersionManager } from './ServerVersionManager';
+import { DEFAULT_JVM_ARGS, readJvmArgs } from '../utils/launchScript';
 import { ServerCreationConfig, ServerType, AvailableVersion, ServerTypeInfo, WorldInfo } from '../../shared/types';
 
 export interface ServerInfo {
@@ -86,7 +87,7 @@ export class ServerInstance extends EventEmitter {
     this.info = serverInfo;
   }
 
-  public async start(javaArgs: string[] = []): Promise<void> {
+  public async start(): Promise<void> {
     if (this.info.status === 'running' || this.info.status === 'starting') {
       throw new Error('伺服器已在運行或正在啟動中');
     }
@@ -97,16 +98,9 @@ export class ServerInstance extends EventEmitter {
 
     try {
       const jarPath = await this.findServerJar();
-      const defaultArgs = [
-        '-Xms1G',
-        '-Xmx2G',
-        '-jar',
-        jarPath,
-        'nogui'
-      ];
-      
-      const args = [...javaArgs, ...defaultArgs];
-      
+      const args = [...await this.getJvmArgs(), '-jar', jarPath, 'nogui'];
+      this.appendLog(`[SERVER] 啟動參數: java ${args.join(' ')}`);
+
       this.process = spawn(getJavaExecutable(), args, {
         cwd: this.info.path,
         stdio: ['pipe', 'pipe', 'pipe']
@@ -209,6 +203,23 @@ export class ServerInstance extends EventEmitter {
     return this.info.status;
   }
 
+  private async getJvmArgs(): Promise<string[]> {
+    try {
+      return await readJvmArgs(this.info.path);
+    } catch (error) {
+      this.appendLog(`[SERVER] ${(error as Error).message}，改用預設值`);
+      return DEFAULT_JVM_ARGS;
+    }
+  }
+
+  private appendLog(line: string): void {
+    this.logBuffer.push(line);
+    if (this.logBuffer.length > this.maxLogLines) {
+      this.logBuffer.shift();
+    }
+    this.emit('log', line);
+  }
+
   private async findServerJar(): Promise<string> {
     const files = await readdir(this.info.path);
     const jarFiles = files.filter(file => file.endsWith('.jar') && file.includes('server'));
@@ -239,13 +250,7 @@ export class ServerInstance extends EventEmitter {
 
     this.process.stdout?.on('data', (data: Buffer) => {
       const lines = data.toString().split('\n').filter(line => line.trim());
-      lines.forEach(line => {
-        this.logBuffer.push(line);
-        if (this.logBuffer.length > this.maxLogLines) {
-          this.logBuffer.shift();
-        }
-        this.emit('log', line);
-      });
+      lines.forEach(line => this.appendLog(line));
 
       // 檢測伺服器啟動完成
       if (this.info.status !== 'starting') return;
@@ -260,23 +265,13 @@ export class ServerInstance extends EventEmitter {
 
     this.process.stderr?.on('data', (data: Buffer) => {
       const lines = data.toString().split('\n').filter(line => line.trim());
-      lines.forEach(line => {
-        this.logBuffer.push(`[ERROR] ${line}`);
-        if (this.logBuffer.length > this.maxLogLines) {
-          this.logBuffer.shift();
-        }
-        this.emit('log', `[ERROR] ${line}`);
-      });
+      lines.forEach(line => this.appendLog(`[ERROR] ${line}`));
     });
 
     this.process.on('close', (code) => {
       const stopMessage = `[SERVER] 伺服器已停止，退出碼: ${code}`;
       console.log(stopMessage);
-      this.logBuffer.push(stopMessage);
-      if (this.logBuffer.length > this.maxLogLines) {
-        this.logBuffer.shift();
-      }
-      this.emit('log', stopMessage);
+      this.appendLog(stopMessage);
       
       this.info.status = 'stopped';
       this.emit('statusChanged', this.info);

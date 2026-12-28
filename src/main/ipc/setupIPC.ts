@@ -121,10 +121,10 @@ export function setupIPC(
     }
   });
 
-  ipcMain.handle('server:start', async (_event, serverId: string, javaArgs?: string[]) => {
+  ipcMain.handle('server:start', async (_event, serverId: string) => {
     try {
       const server = await serverManager.loadServer(serverId);
-      await server.start(javaArgs);
+      await server.start();
     } catch (error) {
       console.error(`啟動伺服器 ${serverId} 失敗:`, error);
       throw error;
