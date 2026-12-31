@@ -68,6 +68,8 @@ const vanillaDetails = async (version: string) => {
   );
 };
 
+const JAVA_WAIT_MS = 400;
+
 export const javaFor = async (version: string): Promise<number> => {
   try {
     return (await vanillaDetails(version)).javaVersion?.majorVersion ?? minimumJava(version);
@@ -81,6 +83,12 @@ export const javaFor = async (version: string): Promise<number> => {
     throw error;
   }
 };
+
+export const javaForSoon = (version: string): Promise<number> =>
+  Promise.race([
+    javaFor(version),
+    new Promise<number>(resolve => setTimeout(resolve, JAVA_WAIT_MS, minimumJava(version))),
+  ]);
 
 const paperBuilds = (version: string) =>
   cached(`paper:${version}`, () =>

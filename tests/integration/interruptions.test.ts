@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { once } from 'node:events';
+import { rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { readCommand } from '@lib/launchScript';
@@ -33,11 +35,13 @@ test('重新啟動、聊天冒充存檔、備份途中停止、程式外執行�
   server.runCommand('tellraw @a "Saved the game"');
   expect(await waiting).toBe(false);
 
+  await writeFile(join(server.worldDirectory, 'large.dat'), randomBytes(400 * 1024 * 1024));
   const backup = backups.create(id, 'manual').catch(code);
   await expect.poll(() => manager.tasks.forServer(id)?.stage).toBe('compressing');
   await expect(manager.stop(id).catch(code)).resolves.toBe('server-busy');
   server.send('stop');
   expect(await backup).toBe('backup-interrupted');
+  await rm(join(server.worldDirectory, 'large.dat'));
   await server.exited();
   await expect.poll(() => manager.isBusy(), { timeout: 30_000 }).toBe(false);
   expect((await backups.list(id)).map(info => info.reason)).toEqual(['after-stop']);

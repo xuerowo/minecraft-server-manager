@@ -14,7 +14,7 @@ import type {
   ServerSummary,
   TaskKind,
 } from '@shared/types';
-import { javaFor } from '../catalog';
+import { javaFor, javaForSoon } from '../catalog';
 import { exists, isDirectory, removeTree, writeFileAtomic } from '../files';
 import { probeJava, realExecutable, type JavaStore } from '../java';
 import {
@@ -617,7 +617,7 @@ export class ServerManager extends EventEmitter<Events> {
     const server = this.get(id);
     const { java } = this.dependencies;
     const { command, unreadable } = await this.readScript(server);
-    const required = server.facts.version ? await javaFor(server.facts.version) : 8;
+    const required = server.facts.version ? await javaForSoon(server.facts.version) : 8;
     const recommended = recommendedJava(required);
     const managed = command.java === 'java' || java.owns(command.java);
     const settings = toLaunchSettings(command);

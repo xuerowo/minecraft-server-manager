@@ -8,7 +8,7 @@ import type {
   ServerSummary,
   TaskProgress,
 } from '@shared/types';
-import { call, forgetAnswers } from './api';
+import { call, forgetAnswers, keepAnswer } from './api';
 
 const LINE_LIMIT = 5_000;
 const SAMPLE_LIMIT = 720;
@@ -158,6 +158,12 @@ const loadServer = async (id: string): Promise<void> => {
   if (loaded.has(id)) return;
   const visit = Symbol(id);
   loaded.set(id, visit);
+  void call('server.launch', { id }).then(
+    launch => {
+      if (loaded.get(id) === visit) keepAnswer('server.launch', { id }, launch);
+    },
+    () => undefined,
+  );
   try {
     const [lines, events, metrics] = await Promise.all([
       call('server.console', { id }),

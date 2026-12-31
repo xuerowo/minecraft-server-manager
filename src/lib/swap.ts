@@ -132,7 +132,9 @@ export const recoverInterruptedSwap = async (
   if (!(await exists(meta))) return 'none';
   const journal = await readJournal(root);
   if (journal && !journal.committed) await rollBack(root, journal);
-  const leftovers = (await readdir(meta)).filter(name => /^(new|old)-[0-9a-f-]{36}$/.test(name));
+  const leftovers = (await readdir(meta)).filter(name =>
+    /^(?:(?:new|old)-[0-9a-f-]{36}|\.swap\.json\.[0-9a-f-]{36}\.tmp)$/.test(name),
+  );
   await Promise.allSettled(
     leftovers.map(async name => {
       const folder = join(meta, name);

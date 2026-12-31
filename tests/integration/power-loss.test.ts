@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { expect, test } from 'vitest';
@@ -66,6 +67,11 @@ test('備份與還原途中任何時刻斷電，重開後世界一定是完整�
     child.stderr.on('data', (chunk: Buffer) => (complaint += chunk.toString()));
     await once(child.stdout, 'data');
     await new Promise(resolve => setTimeout(resolve, Math.random() * 400));
+    if (round % 2 === 0) {
+      const deadline = Date.now() + 5_000;
+      while (!existsSync(join(directory, META_DIR, 'swap.json')) && Date.now() < deadline)
+        await new Promise(resolve => setImmediate(resolve));
+    }
     expect(complaint).toBe('');
     child.kill('SIGKILL');
     await once(child, 'close');
