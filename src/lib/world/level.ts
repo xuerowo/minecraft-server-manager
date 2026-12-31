@@ -1,4 +1,4 @@
-import { open, readdir, readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { Dimension } from '@shared/types';
@@ -11,7 +11,7 @@ import {
   type NbtCompound,
   type NbtValue,
 } from '../nbt';
-import { isDirectory, isMissing } from '../files';
+import { containsFile, isMissing } from '../files';
 import { DIMENSION_FOLDERS, LEVEL_FILES, OVERWORLD_FOLDERS } from '../layout';
 import { listRegions } from './region';
 
@@ -106,21 +106,10 @@ const isFile = (path: string): Promise<boolean> =>
 export const isWorldDirectory = async (directory: string): Promise<boolean> =>
   (await Promise.all(LEVEL_FILES.map(file => isFile(join(directory, file))))).includes(true);
 
-const isFilled = (directory: string): Promise<boolean> =>
-  readdir(directory).then(
-    names => names.length > 0,
-    () => false,
-  );
-
 export const isStandaloneWorld = async (directory: string): Promise<boolean> => {
-  const holds = async (
-    folders: string[],
-    check: (path: string) => Promise<boolean>,
-  ): Promise<boolean> =>
-    (await Promise.all(folders.map(inner => check(join(directory, inner))))).includes(true);
-  return (
-    (await holds(OVERWORLD_FOLDERS, isFilled)) || !(await holds(DIMENSION_FOLDERS, isDirectory))
-  );
+  const holds = async (folders: string[]): Promise<boolean> =>
+    (await Promise.all(folders.map(inner => containsFile(join(directory, inner))))).includes(true);
+  return (await holds(OVERWORLD_FOLDERS)) || !(await holds(DIMENSION_FOLDERS));
 };
 
 export const isWorldLocked = async (directory: string): Promise<boolean> => {

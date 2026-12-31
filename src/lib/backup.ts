@@ -98,21 +98,21 @@ const fileStamp = (at: number): string => {
   return date.toISOString().slice(0, 23).replace('T', '_').replace(/[:.]/g, '-');
 };
 
+const worldsOnDisk = async (serverDir: string): Promise<string[]> => {
+  const folders = (await readdir(serverDir)).filter(name => !name.startsWith('.'));
+  const levels = folders.flatMap(name => LEVEL_FILES.map(file => `${name}/${file}`));
+  const present = await Promise.all(levels.map(path => exists(join(serverDir, path))));
+  return worldsAmong(levels.filter((_path, index) => present[index]));
+};
+
 export const otherWorldsIn = async (
   serverDir: string,
   worldName: string,
 ): Promise<ReadonlySet<string>> => {
-  const folders = (await readdir(serverDir)).filter(name => !name.startsWith('.'));
-  const levels = folders.flatMap(name => LEVEL_FILES.map(file => `${name}/${file}`));
-  const present = await Promise.all(levels.map(path => exists(join(serverDir, path))));
-  const standalone = await Promise.all(
-    folders.map(name => isStandaloneWorld(join(serverDir, name))),
-  );
-  return otherWorlds(
-    worldsAmong(levels.filter((_path, index) => present[index])),
-    worldName,
-    folder => standalone[folders.indexOf(folder)] ?? false,
-  );
+  const worlds = await worldsOnDisk(serverDir);
+  const checked = await Promise.all(worlds.map(name => isStandaloneWorld(join(serverDir, name))));
+  const standalone = new Set(worlds.filter((_name, index) => checked[index]));
+  return otherWorlds(worlds, worldName, folder => standalone.has(folder));
 };
 
 const writeBackup = async (
@@ -241,7 +241,8 @@ const describeArchive = async (zip: ZipReader): Promise<Archive> => {
     return path => {
       if (path === MANIFEST_NAME) return 'skip';
       const category = classify(path, worldName, others);
-      const unknown = manifest === null && path.includes('/') && topOf(path) !== 'config';
+      const unknown =
+        manifest === null && path.includes('/') && topOf(path).toLowerCase() !== 'config';
       return category === 'settings' && unknown ? 'skip' : category;
     };
   };
@@ -522,10 +523,12 @@ export const restoreBackup = async (
     if (world !== null && !worlds.includes(world)) throw new AppError('archive-no-world');
     if (selection.program && !parts.includes('program')) throw new AppError('jar-missing');
     const categoryOf = categoriesFor(world ?? manifest?.worldName ?? worlds[0] ?? 'world');
+    const current = new Set((await worldsOnDisk(serverDir)).map(name => name.toLowerCase()));
     const wanted = (path: string): boolean => {
       if (selection.program && path === SCRIPT_NAME) return true;
       const category = categoryOf(path);
       if (category === 'world') return world !== null;
+      if (category === 'settings' && current.has(topOf(path).toLowerCase())) return false;
       return category !== 'skip' && selection[category];
     };
     const worldTargets: string[] = [];

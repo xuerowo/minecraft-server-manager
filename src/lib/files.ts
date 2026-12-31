@@ -105,6 +105,16 @@ export const readTextIfExists = async (
   }
 };
 
+export const containsFile = async (directory: string): Promise<boolean> => {
+  const entries = await readdir(directory, { withFileTypes: true }).catch((error: unknown) => {
+    if (isMissing(error)) return [];
+    throw toFileError(error, directory);
+  });
+  if (entries.some(entry => !entry.isDirectory())) return true;
+  for (const entry of entries) if (await containsFile(join(directory, entry.name))) return true;
+  return false;
+};
+
 export interface FileEntry {
   path: string;
   size: number;

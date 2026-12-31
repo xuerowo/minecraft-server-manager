@@ -439,10 +439,37 @@ describe('世界的認定', () => {
       '島國 V1_nether/playerdata/me.dat': 'mine',
     });
     await mkdir(join(directory, '島國 V1_nether/region'));
+    await mkdir(join(directory, '島國 V1_nether/DIM-1/region'), { recursive: true });
     await restoreBackup(path, directory, '島國 V1', worldOnly);
     expect(await readTree(directory)).toMatchObject({
       '島國 V1_nether/level.dat': 'mine',
       '島國 V1_nether/playerdata/me.dat': 'mine',
+    });
+  });
+
+  test('附屬維度還沒有地形時，備份後還原不會少掉它的檔案', async () => {
+    const { directory, subject, store } = await setup();
+    await rm(join(directory, '島國 V1_nether/DIM-1/region/r.0.0.mca'));
+    const path = await createBackup(store.directory, subject, 'manual');
+    await rm(join(directory, '島國 V1/session.lock'));
+    const before = await readTree(directory);
+    await restoreBackup(path, directory, '島國 V1', worldOnly);
+    expect(await readTree(directory)).toEqual(before);
+  });
+
+  test('備份時殘缺的世界後來修好了，還原設定不會蓋到它', async () => {
+    const { directory, subject, store } = await setup();
+    await writeTree(directory, { 'old/region/r.0.0.mca': 'old', 'old/playerdata/a.dat': 'old' });
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, {
+      'old/level.dat': 'fixed',
+      'old/region/r.0.0.mca': 'fixed',
+      'old/playerdata/a.dat': 'fixed',
+    });
+    await restoreBackup(path, directory, '島國 V1', { ...nothing, settings: true });
+    expect(await readTree(directory)).toMatchObject({
+      'old/region/r.0.0.mca': 'fixed',
+      'old/playerdata/a.dat': 'fixed',
     });
   });
 
