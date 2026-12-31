@@ -4,7 +4,7 @@ import { LANGUAGE_NAMES } from '@shared/i18n';
 import type { AppSettings, AppStatus, BackupInfo, Language } from '@shared/types';
 import { call } from '../../lib/api';
 import { formatBytes, useFormat } from '../../lib/format';
-import { useCall } from '../../lib/hooks';
+import { useBackupStamp, useCall } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
 import {
   attempt,
@@ -86,8 +86,7 @@ const LimitField = ({ settings }: { settings: AppSettings }) => {
 const Orphans = () => {
   const t = useText();
   const format = useFormat();
-  const directory = useStore(state => state.status?.settings.backupsPath);
-  const usage = useCall('backups.usage', null, directory);
+  const usage = useCall('backups.usage', null, useBackupStamp());
   const [removing, setRemoving] = useState<BackupInfo | null>(null);
   const orphans = usage.data?.orphans ?? [];
   if (orphans.length === 0) return null;

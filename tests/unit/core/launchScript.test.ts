@@ -1,7 +1,11 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
+import { temporaryDirectory, writeTree } from '../../helpers/temp';
 import {
   applyLaunchSettings,
   DEFAULT_COMMAND,
+  movePropertiesOutOfScript,
   parseScript,
   renderScript,
   toLaunchSettings,
@@ -77,4 +81,20 @@ describe('啟動腳本', () => {
       'launch-script-invalid',
     );
   });
+});
+
+test('腳本指定的世界與連接埠搬進設定檔，之後在介面切換才有效', async () => {
+  const directory = await temporaryDirectory();
+  await writeTree(directory, {
+    'server.properties': 'level-name=world\nmotd=hi\n',
+    'start.bat': 'java -Xmx2G -jar server.jar --world "My World" nogui --port=25570 --bonusChest\n',
+  });
+  expect(await movePropertiesOutOfScript(directory)).toBe(true);
+  const properties = await readFile(join(directory, 'server.properties'), 'utf8');
+  expect(properties).toContain('level-name=My World');
+  expect(properties).toContain('server-port=25570');
+  expect(await readFile(join(directory, 'start.bat'), 'utf8')).toBe(
+    'java -Xmx2G -jar server.jar nogui --bonusChest\n',
+  );
+  expect(await movePropertiesOutOfScript(directory)).toBe(false);
 });

@@ -6,6 +6,7 @@ import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
 import { attempt, showError } from '../../lib/store';
 import { Button, classes, IconButton } from '../../ui/controls';
+import { Backdrop, type Tone } from './Backdrop';
 import { Explorer } from './Explorer';
 import {
   cameraFromCover,
@@ -19,8 +20,12 @@ import {
 import { useMapView, usePlayers } from './hooks';
 import css from './Stage.module.css';
 
-const POLLING = { delay: 1_500, interval: 30_000 };
+const POLLING = { delay: 600, interval: 30_000 };
 const DRAG_START = 4;
+const SAFE = { left: 340, right: 80, top: 130, bottom: 330 };
+
+const clamp = (value: number, low: number, high: number): number =>
+  Math.min(Math.max(value, low), Math.max(low, high));
 
 const useWindowSize = (): Size => {
   const [size, setSize] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
@@ -45,24 +50,22 @@ const OnlineMarkers = ({ server, view }: { server: ServerSummary; view: MapView 
     const since = online.get(player.name);
     if (since === undefined || !player.live || player.dimension !== 'overworld') return null;
     const spot = toScreen(camera, size, player.x, player.z);
-    const inside =
-      spot.left > 300 &&
-      spot.left < size.width - 40 &&
-      spot.top > 90 &&
-      spot.top < size.height - 360;
     const visit = `${player.name} ${since}`;
-    const dropping = since > openedAt && !landed.includes(visit);
+    if (since <= openedAt || landed.includes(visit)) return null;
+    const shown = {
+      left: clamp(spot.left, SAFE.left, size.width - SAFE.right),
+      top: clamp(spot.top, SAFE.top, size.height - SAFE.bottom),
+    };
+    const inside = shown.left === spot.left && shown.top === spot.top;
     return (
-      inside && (
-        <div key={player.name} className={css.marker} style={spot}>
-          <span
-            className={classes(dropping && css.dropping)}
-            onAnimationEnd={() => setLanded(list => [...list, visit])}
-          >
-            {player.name}
-          </span>
-        </div>
-      )
+      <div
+        key={visit}
+        className={classes(css.marker, css.dropping, !inside && css.offscreen)}
+        style={shown}
+        onAnimationEnd={() => setLanded(list => [...list, visit])}
+      >
+        <span>{player.name}</span>
+      </div>
     );
   });
 };
@@ -128,20 +131,8 @@ const Scenery = ({ server, exploring, onExplore }: StageProps) => {
     };
   }, []);
 
-  const asleep = server?.state !== 'running';
   return (
     <div className={classes(css.stage, exploring && css.exploring)}>
-      {cover?.url ? (
-        <img
-          key={cover.url}
-          src={cover.url}
-          alt=""
-          draggable={false}
-          className={classes(css.image, cover.veiled ? css.veiled : asleep && css.asleep)}
-        />
-      ) : (
-        <div className={classes(css.fallback, asleep && css.asleep)} />
-      )}
       {!exploring && explorable && (
         <div
           className={css.surface}
@@ -200,5 +191,20 @@ const Scenery = ({ server, exploring, onExplore }: StageProps) => {
   );
 };
 
-export const Stage = ({ solid, ...rest }: StageProps & { solid: boolean }) =>
-  solid ? <div className={css.solid} /> : <Scenery key={rest.server?.id} {...rest} />;
+export const Stage = ({ solid, ...rest }: StageProps & { solid: boolean }) => {
+  const { server } = rest;
+  const tone: Tone = server?.cover.veiled
+    ? 'veiled'
+    : server?.state === 'running'
+      ? 'awake'
+      : 'asleep';
+  if (solid) return <div className={css.solid} />;
+  return (
+    <>
+      <div className={css.ground}>
+        <Backdrop url={server?.cover.url ?? ''} tone={tone} />
+      </div>
+      <Scenery key={server?.id} {...rest} />
+    </>
+  );
+};

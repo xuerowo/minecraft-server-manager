@@ -3,7 +3,7 @@ import { useState } from 'react';
 import type { CreatableKind } from '@shared/types';
 import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
-import { closeDialog, openDialog, selectServer, showError } from '../../lib/store';
+import { closeDialog, openDialog, showError } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, Field, Input } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
@@ -43,7 +43,6 @@ export const CreateDialog = () => {
     closeDialog();
     void finishCreating(
       call('servers.create', { name, kind, version, port: Number(port), maxMemoryMb, acceptEula }),
-      id => selectServer(id, 'overview'),
     );
   };
 

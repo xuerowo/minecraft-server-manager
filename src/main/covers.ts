@@ -62,6 +62,7 @@ export class CoverService extends EventEmitter<{ changed: [ManagedServer] }> {
   }
 
   async recall(server: ManagedServer): Promise<void> {
+    this.records.delete(server.id);
     const text = await readTextIfExists(join(this.directory, `${this.key(server)}.json`));
     if (text === null) return;
     try {

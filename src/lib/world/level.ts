@@ -11,8 +11,8 @@ import {
   type NbtCompound,
   type NbtValue,
 } from '../nbt';
-import { isMissing } from '../files';
-import { LEVEL_FILES } from '../layout';
+import { isDirectory, isMissing } from '../files';
+import { LEVEL_FILES, OVERWORLD_FOLDERS } from '../layout';
 import { listRegions } from './region';
 
 export interface LevelInfo {
@@ -105,6 +105,11 @@ const isFile = (path: string): Promise<boolean> =>
 
 export const isWorldDirectory = async (directory: string): Promise<boolean> =>
   (await Promise.all(LEVEL_FILES.map(file => isFile(join(directory, file))))).includes(true);
+
+export const hasOverworld = async (directory: string): Promise<boolean> =>
+  (await Promise.all(OVERWORLD_FOLDERS.map(inner => isDirectory(join(directory, inner))))).includes(
+    true,
+  );
 
 export const isWorldLocked = async (directory: string): Promise<boolean> => {
   try {

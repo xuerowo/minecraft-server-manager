@@ -1,8 +1,21 @@
-.stage {
+.stage,
+.ground,
+.layer {
   position: absolute;
   inset: 0;
   overflow: hidden;
+}
+
+.ground {
   background: var(--ground);
+}
+
+.pending {
+  opacity: 0;
+}
+
+.arrived {
+  animation: appear 420ms ease-out;
 }
 
 .image {
@@ -12,7 +25,6 @@
   height: 100%;
   object-fit: cover;
   image-rendering: pixelated;
-  animation: appear 420ms ease-out;
   transition: filter 1100ms var(--ease);
 }
 
@@ -128,13 +140,43 @@
 }
 
 .dropping {
-  animation: drop 520ms cubic-bezier(0.3, 1.5, 0.5, 1);
+  opacity: 0;
+  animation: visit 6s linear;
 }
 
-@keyframes drop {
-  from {
+.offscreen::after {
+  visibility: hidden;
+}
+
+@keyframes visit {
+  0% {
     opacity: 0;
-    transform: translateY(-70px);
+    transform: translateY(-90px);
+    animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+
+  9% {
+    opacity: 1;
+    transform: none;
+  }
+
+  92% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes visit-still {
+  0%,
+  92% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
   }
 }
 
@@ -212,6 +254,13 @@
   margin-left: auto;
 }
 
+.broken {
+  padding: 9px 14px;
+  border-radius: var(--radius);
+  background: rgb(var(--veil) / 0.86);
+  color: var(--warn);
+}
+
 .hud .keys {
   position: absolute;
   bottom: calc(100% + 10px);
@@ -258,9 +307,13 @@
   .image,
   .fallback,
   .solid,
-  .hud,
-  .dropping {
+  .arrived,
+  .hud {
     animation: none;
     transition: none;
+  }
+
+  .dropping {
+    animation-name: visit-still;
   }
 }

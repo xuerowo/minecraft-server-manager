@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BackupStore, createBackup, restoreBackup, type BackupOwner } from '../backup';
 import { exists, freeSpace } from '../files';
 import { atLeast } from '../version';
-import { readLevel } from '../world/level';
+import { isWorldDirectory, readLevel } from '../world/level';
 import type { ManagedServer } from './ManagedServer';
 import type { ServerManager } from './ServerManager';
 import type { TaskContext } from './tasks';
@@ -13,6 +13,9 @@ import type { TaskContext } from './tasks';
 const HOUR_MS = 60 * 60_000;
 const SCHEDULE_CHECK_MS = 60_000;
 const SAVE_TIMEOUT_MS = 90_000;
+const PAUSE_TIMEOUT_MS = 10_000;
+const SAVING_PAUSED =
+  /^(?:Automatic saving is now disabled|Turned off world auto-saving|Saving is already turned off)/i;
 const GIGABYTE = 1024 ** 3;
 
 export class BackupService extends EventEmitter<{
@@ -80,26 +83,27 @@ export class BackupService extends EventEmitter<{
   }
 
   private async automatic(server: ManagedServer, reason: BackupReason): Promise<void> {
+    await this.create(server.id, reason).catch(() => undefined);
+  }
+
+  async create(id: string, reason: BackupReason, note = ''): Promise<string> {
     try {
-      await this.create(server.id, reason);
+      return await this.perform(id, reason, note);
     } catch (error) {
-      if (
-        error instanceof AppError &&
-        ['cancelled', 'server-busy', 'backup-interrupted'].includes(error.code)
-      )
-        return;
       const { code, params } = toErrorInfo(error);
-      server.record('backup-failed', { ...params, code });
-      this.emit('failed', server, error);
+      if (!['cancelled', 'server-busy', 'backup-interrupted'].includes(code)) {
+        const server = this.manager.get(id);
+        server.record('backup-failed', { ...params, code });
+        this.emit('failed', server, error);
+      }
+      throw error;
     }
   }
 
-  create(id: string, reason: BackupReason, note = ''): Promise<string> {
+  private perform(id: string, reason: BackupReason, note: string): Promise<string> {
     const work = async (server: ManagedServer, context: TaskContext): Promise<string> => {
       if (reason === 'hourly') context.yieldToStop();
-      const path = await this.write(server, reason, note, context);
-      await this.prune();
-      return path;
+      return this.write(server, reason, note, context);
     };
     const server = this.manager.get(id);
     if (server.state === 'stopped') return this.manager.exclusive('backup', id, work);
@@ -151,6 +155,7 @@ export class BackupService extends EventEmitter<{
       this.lastBackupAt.set(server.id, Date.now());
       server.record('backup', { reason });
       this.emit('changed', server.id);
+      await this.prune();
       return path;
     } catch (error) {
       if (playedSinceBackup) await server.meta.update({ playedSinceBackup });
@@ -166,8 +171,10 @@ export class BackupService extends EventEmitter<{
   private async pauseSaving(server: ManagedServer, context: TaskContext): Promise<void> {
     context.stage('saving-world');
     const flush = atLeast(server.facts.version || '1.21', '1.13') ? 'save-all flush' : 'save-all';
-    const saved = server.waitForSystemLine(/^Saved the (?:game|world)$/i, SAVE_TIMEOUT_MS);
+    const paused = server.waitForSystemLine(SAVING_PAUSED, PAUSE_TIMEOUT_MS);
     server.send('save-off');
+    await paused;
+    const saved = server.waitForSystemLine(/^Saved the (?:game|world)$/i, SAVE_TIMEOUT_MS);
     server.send(flush);
     if (!(await saved)) throw new AppError('save-timeout');
   }
@@ -194,13 +201,17 @@ export class BackupService extends EventEmitter<{
   async restore(id: string, backupId: string, selection: RestoreSelection): Promise<void> {
     await this.manager.reserve(id, async server => {
       const info = await this.find(id, backupId);
-      await this.manager.tasks.run('restore', id, context =>
-        this.replaceWith(server, info, selection, context),
-      );
+      this.store.pinned.add(info.id);
+      try {
+        await this.manager.tasks.run('restore', id, context =>
+          this.replaceWith(server, info, selection, context),
+        );
+      } finally {
+        this.store.pinned.delete(info.id);
+      }
       server.record('restored', { at: info.createdAt });
     });
     this.emit('changed', id);
-    await this.prune();
   }
 
   private async replaceWith(
@@ -210,7 +221,7 @@ export class BackupService extends EventEmitter<{
     context: TaskContext,
   ): Promise<void> {
     const { directory, facts } = server;
-    const program = info.reason === 'before-upgrade' && selection.world;
+    if (selection.program && !selection.world) throw new AppError('archive-no-world');
     const overwritten = selection.world && (await exists(join(directory, info.worldName)));
     await this.write(
       server,
@@ -221,13 +232,14 @@ export class BackupService extends EventEmitter<{
     );
     context.stage('extracting');
     await restoreBackup(info.id, directory, facts.worldName, selection, {
-      ...(program ? { program: { currentJar: facts.jar } } : {}),
+      currentJar: facts.jar,
       signal: context.signal,
       onExtract: (done, total) => context.progress(done, total),
       beforeReplace: async (stage, worldName) => {
         if (selection.world) {
-          const level = await readLevel(join(stage, worldName));
-          if (!program) this.manager.assertLevelFits(level, facts.version, facts.dataVersion);
+          const world = join(stage, worldName);
+          if (!selection.program && (await isWorldDirectory(world)))
+            this.manager.assertLevelFits(await readLevel(world), facts.version, facts.dataVersion);
           await this.manager.dependencies.release?.(join(directory, worldName));
         }
         context.stage('replacing', false);
@@ -248,6 +260,7 @@ export class BackupService extends EventEmitter<{
 
   async remove(backupId: string): Promise<void> {
     const info = await this.locate(backupId);
+    if (this.store.pinned.has(info.id)) throw new AppError('server-busy');
     await this.trash(info.id);
     this.emit('changed', info.serverId);
   }

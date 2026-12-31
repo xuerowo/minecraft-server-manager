@@ -5,6 +5,7 @@ import { META_DIR } from '../layout';
 import type { MappingRecord } from './port-mapper';
 
 const memorySchema = z.object({
+  machine: z.string().default(''),
   mappings: z
     .array(z.object({ port: z.number().int(), description: z.string().nullable() }))
     .default([]),
@@ -13,11 +14,13 @@ const memorySchema = z.object({
 
 type Contents = z.infer<typeof memorySchema>;
 
-const parse = (text: string | null): Contents => {
+const parse = (text: string | null, machine: string): Contents => {
+  const empty = { machine, mappings: [] };
   try {
-    return memorySchema.parse(JSON.parse(text ?? '{}'));
+    const contents = memorySchema.parse(JSON.parse(text ?? '{}'));
+    return contents.machine === machine ? contents : empty;
   } catch {
-    return { mappings: [] };
+    return empty;
   }
 };
 
@@ -29,9 +32,9 @@ export class NetworkMemory {
     private contents: Contents,
   ) {}
 
-  static async load(serverDir: string): Promise<NetworkMemory> {
+  static async load(serverDir: string, machine: string): Promise<NetworkMemory> {
     const path = join(serverDir, META_DIR, 'network.json');
-    return new NetworkMemory(path, parse(await readTextIfExists(path)));
+    return new NetworkMemory(path, parse(await readTextIfExists(path), machine));
   }
 
   get mappings(): readonly MappingRecord[] {

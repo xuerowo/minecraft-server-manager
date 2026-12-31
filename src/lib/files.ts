@@ -38,7 +38,10 @@ export const toFileError = (error: unknown, file: string): unknown => {
 export const exists = async (path: string): Promise<boolean> =>
   access(path, constants.F_OK).then(
     () => true,
-    () => false,
+    (error: unknown) => {
+      if (isMissing(error)) return false;
+      throw toFileError(error, path);
+    },
   );
 
 export const isWithin = (parent: string, child: string): boolean => {

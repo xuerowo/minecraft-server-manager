@@ -84,7 +84,9 @@ export const dragged =
 export const wheeled =
   (deltaY: number, left: number, top: number): Move =>
   (camera, size) =>
-    deltaY === 0 ? camera : zoomAt(camera, size, left, top, deltaY < 0 ? 1.25 : 0.8);
+    deltaY === 0 ? camera : zoomAt(camera, size, left, top, wheelFactor(deltaY));
+
+export const wheelFactor = (deltaY: number): number => (deltaY < 0 ? 1.25 : 0.8);
 
 export interface TileSpot {
   level: number;
@@ -96,25 +98,42 @@ export interface TileSpot {
   bottom: number;
 }
 
-export const visibleTiles = (camera: Camera, size: Size): TileSpot[] => {
-  const level = Math.max(MIN_LEVEL, Math.min(0, Math.ceil(Math.log2(camera.scale) - 0.01)));
+export const tileSpot = (
+  camera: Camera,
+  size: Size,
+  level: number,
+  x: number,
+  z: number,
+): TileSpot => {
   const span = TILE_BLOCKS / 2 ** level;
-  const from = toWorld(camera, size, 0, 0);
-  const to = toWorld(camera, size, size.width, size.height);
+  const start = toScreen(camera, size, x * span, z * span);
+  const end = toScreen(camera, size, (x + 1) * span, (z + 1) * span);
+  return {
+    level,
+    x,
+    z,
+    left: Math.round(start.left),
+    top: Math.round(start.top),
+    right: Math.round(end.left),
+    bottom: Math.round(end.top),
+  };
+};
+
+export const isOnScreen = ({ left, top, right, bottom }: TileSpot, size: Size): boolean =>
+  right > 0 && bottom > 0 && left < size.width && top < size.height;
+
+export const levelFor = ({ scale }: Camera): number =>
+  Math.max(MIN_LEVEL, Math.min(0, Math.ceil(Math.log2(scale) - 0.01)));
+
+export const tilesAround = (camera: Camera, size: Size, margin: number): TileSpot[] => {
+  const level = levelFor(camera);
+  const span = TILE_BLOCKS / 2 ** level;
+  const from = toWorld(camera, size, -margin, -margin);
+  const to = toWorld(camera, size, size.width + margin, size.height + margin);
   const tiles: TileSpot[] = [];
   for (let z = Math.floor(from.z / span); z <= Math.floor(to.z / span); z++) {
     for (let x = Math.floor(from.x / span); x <= Math.floor(to.x / span); x++) {
-      const start = toScreen(camera, size, x * span, z * span);
-      const end = toScreen(camera, size, (x + 1) * span, (z + 1) * span);
-      tiles.push({
-        level,
-        x,
-        z,
-        left: Math.round(start.left),
-        top: Math.round(start.top),
-        right: Math.round(end.left),
-        bottom: Math.round(end.top),
-      });
+      tiles.push(tileSpot(camera, size, level, x, z));
     }
   }
   return tiles;

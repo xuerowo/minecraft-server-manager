@@ -2,7 +2,13 @@ import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '@shared/errors';
-import type { BackupInfo, BackupReason, RestoreSelection, ServerKind } from '@shared/types';
+import type {
+  BackupInfo,
+  BackupReason,
+  RestorePart,
+  RestoreSelection,
+  ServerKind,
+} from '@shared/types';
 import {
   exists,
   freeSpace,
@@ -18,15 +24,19 @@ import {
   classify,
   LEVEL_FILES,
   MOD_FOLDERS,
+  otherWorlds,
+  OVERWORLD_FOLDERS,
   PLAYER_LISTS,
   worldFolders,
   worldsAmong,
 } from './layout';
 import { updateProperties } from './propertiesFile';
 import { Swap } from './swap';
+import { hasOverworld } from './world/level';
 import { createVerifiedZip, withZip, type ZipReader } from './zip';
 
 const MANIFEST_NAME = 'worldstead-backup.json';
+const RESTORE_PARTS: RestorePart[] = ['world', 'program', 'settings', 'playerLists', 'mods'];
 const RETAINED_REASONS = new Set<BackupReason>(['manual', 'before-upgrade']);
 const KEEP_RECENT = 24;
 const KEEP_HOURLY = 24;
@@ -78,9 +88,6 @@ const fileStamp = (at: number): string => {
   return date.toISOString().slice(0, 23).replace('T', '_').replace(/[:.]/g, '-');
 };
 
-const without = (worlds: string[], worldName: string): ReadonlySet<string> =>
-  new Set(worlds.flatMap(worldFolders).filter(name => !worldFolders(worldName).includes(name)));
-
 export const otherWorldsIn = async (
   serverDir: string,
   worldName: string,
@@ -88,7 +95,24 @@ export const otherWorldsIn = async (
   const folders = (await readdir(serverDir)).filter(name => !name.startsWith('.'));
   const levels = folders.flatMap(name => LEVEL_FILES.map(file => `${name}/${file}`));
   const present = await Promise.all(levels.map(path => exists(join(serverDir, path))));
-  return without(worldsAmong(levels.filter((_path, index) => present[index])), worldName);
+  const complete = await Promise.all(folders.map(name => hasOverworld(join(serverDir, name))));
+  return otherWorlds(
+    worldsAmong(levels.filter((_path, index) => present[index])),
+    worldName,
+    folder => complete[folders.indexOf(folder)] ?? false,
+  );
+};
+
+const readLayout = (
+  zip: ZipReader,
+  manifest: Manifest | null,
+): { worldName: string; others: ReadonlySet<string> } => {
+  const worldName = manifest?.worldName ?? guessWorldName(zip);
+  const names = zip.entries.map(entry => entry.name);
+  const others = otherWorlds(worldsAmong(names), worldName, folder =>
+    names.some(name => OVERWORLD_FOLDERS.some(inner => name.startsWith(`${folder}/${inner}/`))),
+  );
+  return { worldName, others };
 };
 
 export const createBackup = async (
@@ -102,7 +126,10 @@ export const createBackup = async (
   assertWorldName(subject.worldName);
   const others = await otherWorldsIn(subject.directory, subject.worldName);
   const categoryOf = (path: string) => classify(path, subject.worldName, others);
-  const files = await listFiles(subject.directory, path => categoryOf(path) !== 'skip');
+  const files = await listFiles(
+    subject.directory,
+    path => path !== MANIFEST_NAME && categoryOf(path) !== 'skip',
+  );
   const included = files.filter(
     file => categoryOf(file.path) !== 'program' || reason === 'before-upgrade',
   );
@@ -182,6 +209,7 @@ const PARTIAL = /^\d{4}-\d{2}-\d{2}_.*\.zip\.partial$/;
 const isArchive = (name: string): boolean => /\.zip$/i.test(name);
 
 export class BackupStore {
+  readonly pinned = new Set<string>();
   private readonly cache = new Map<string, Inspected & { size: number; mtime: number }>();
 
   constructor(private root: string) {}
@@ -220,8 +248,12 @@ export class BackupStore {
     try {
       const inspected = await withZip(path, async (zip): Promise<Inspected> => {
         const manifest = await readManifest(zip);
-        const worldName = manifest?.worldName ?? guessWorldName(zip);
-        const others = without(worldsInArchive(zip), worldName);
+        const { worldName, others } = readLayout(zip, manifest);
+        const found = new Set(
+          zip.entries
+            .filter(({ name }) => name !== MANIFEST_NAME)
+            .map(({ name }) => classify(name, worldName, others)),
+        );
         const details = manifest ?? {
           reason: 'manual' as const,
           version: '',
@@ -236,10 +268,7 @@ export class BackupStore {
             version: details.version,
             note: details.note,
             worldName,
-            includesConfig: zip.entries.some(
-              ({ name }) =>
-                name !== MANIFEST_NAME && classify(name, worldName, others) === 'settings',
-            ),
+            parts: RESTORE_PARTS.filter(part => found.has(part)),
             legacy: manifest === null,
             expires: manifest !== null && !RETAINED_REASONS.has(manifest.reason),
           },
@@ -256,7 +285,7 @@ export class BackupStore {
           version: '',
           worldName: '',
           note: label,
-          includesConfig: false,
+          parts: [],
           legacy: false,
           expires: false,
           damaged: true,
@@ -292,7 +321,9 @@ export class BackupStore {
   }
 
   async prune(limitBytes: number, owners: ReadonlyMap<string, BackupOwner>): Promise<BackupInfo[]> {
-    const removable = (await this.listAll(owners)).filter(info => info.expires);
+    const removable = (await this.listAll(owners)).filter(
+      info => info.expires && !this.pinned.has(info.id),
+    );
     const doomed = selectExpired(removable, limitBytes);
     for (const info of doomed) {
       await removeTree(info.id);
@@ -377,7 +408,7 @@ export const selectExpired = (automatic: BackupInfo[], limitBytes: number): Back
 };
 
 export interface RestoreOptions extends BackupHooks {
-  program?: { currentJar: string | null };
+  currentJar?: string | null;
   onExtract?: (done: number, total: number) => void;
   beforeReplace?: (stage: string, worldName: string) => Promise<void>;
 }
@@ -397,19 +428,23 @@ export const restoreBackup = async (
 ): Promise<void> =>
   withZip(archive, async zip => {
     const manifest = await readManifest(zip);
-    const worldName = manifest?.worldName ?? guessWorldName(zip);
+    const { worldName, others } = readLayout(zip, manifest);
     assertWorldName(worldName);
-    const others = without(worldsInArchive(zip), worldName);
-    const categoryOf = (path: string) => classify(path, worldName, others);
+    const bundled = manifest ? new Set<string>() : others;
+    const categoryOf = (path: string) =>
+      bundled.has(path.split('/')[0] ?? '') && !path.endsWith('/session.lock')
+        ? 'world'
+        : classify(path, worldName, others);
     const wanted = (path: string): boolean => {
       if (path === MANIFEST_NAME) return false;
-      if (options.program && path === SCRIPT_NAME) return true;
+      if (selection.program && path === SCRIPT_NAME) return true;
       const category = categoryOf(path);
-      if (category === 'skip') return false;
-      return category === 'program' ? options.program !== undefined : selection[category];
+      return category !== 'skip' && selection[category];
     };
-    if (selection.world && !worldsInArchive(zip).includes(worldName))
-      throw new AppError('archive-no-world');
+    const contains = (part: RestorePart): boolean =>
+      zip.entries.some(({ name }) => categoryOf(name) === part);
+    if (selection.world && !contains('world')) throw new AppError('archive-no-world');
+    if (selection.program && !contains('program')) throw new AppError('jar-missing');
     const needed = zip.entries
       .filter(entry => wanted(entry.name))
       .reduce((sum, entry) => sum + entry.size, 0);
@@ -430,20 +465,23 @@ export const restoreBackup = async (
         await copyFile(join(serverDir, 'server.properties'), properties);
       if (await exists(properties))
         await updateProperties(swap.stage, { 'level-name': activeWorld });
-      if (!options.program) await mergeLaunchScript(swap.stage, serverDir);
+      if (!selection.program) await mergeLaunchScript(swap.stage, serverDir);
 
       const targets = new Set(
         (await listFiles(swap.stage)).map(({ path }) =>
           ['world', 'mods'].includes(categoryOf(path)) ? (path.split('/')[0] ?? path) : path,
         ),
       );
-      const covers = (category: keyof RestoreSelection): boolean =>
-        selection[category] &&
-        (manifest !== null || zip.entries.some(({ name }) => categoryOf(name) === category));
-      if (selection.world) worldFolders(worldName).forEach(folder => targets.add(folder));
+      const covers = (part: RestorePart): boolean => selection[part] && contains(part);
+      if (selection.world) {
+        const separate = await otherWorldsIn(serverDir, worldName);
+        worldFolders(worldName)
+          .filter(folder => !separate.has(folder))
+          .forEach(folder => targets.add(folder));
+      }
       if (covers('playerLists')) PLAYER_LISTS.forEach(file => targets.add(file));
       if (covers('mods')) MOD_FOLDERS.forEach(folder => targets.add(folder));
-      if (options.program?.currentJar) targets.add(options.program.currentJar);
+      if (selection.program && options.currentJar) targets.add(options.currentJar);
       if (targets.size === 0) throw new AppError('archive-no-world');
       await options.beforeReplace?.(swap.stage, worldName);
       await swap.apply([...targets]);

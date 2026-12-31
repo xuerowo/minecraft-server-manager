@@ -13,6 +13,14 @@ export class PictureShelf {
 
   constructor(private readonly onChange: () => void) {}
 
+  get broken(): boolean {
+    return [...this.pictures.values()].some(({ failures }) => failures > 1);
+  }
+
+  *loaded(): Iterable<[place: string, image: HTMLImageElement]> {
+    for (const [place, { image }] of this.pictures) if (image) yield [place, image];
+  }
+
   get(place: string, url: string): HTMLImageElement | null {
     const known = this.pictures.get(place);
     const picture =
@@ -30,10 +38,12 @@ export class PictureShelf {
     const image = new Image();
     image.onload = () => {
       picture.image = image;
+      picture.failures = 0;
       this.onChange();
     };
     image.onerror = () => {
       const delay = RETRY_DELAYS_MS[picture.failures++];
+      this.onChange();
       if (delay === undefined) return;
       setTimeout(() => {
         picture.due = true;

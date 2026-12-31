@@ -113,3 +113,9 @@
   border-radius: 10px;
   background: rgb(0 0 0 / 0.2);
 }
+
+.waiting {
+  display: grid;
+  place-items: center;
+  min-height: min(620px, 60vh);
+}

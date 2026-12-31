@@ -97,8 +97,6 @@ export class PlayerService {
     const { players } = await readPlayerRecords(server);
     const { player, certain } = findPlayer(players, name, onlineMode) ?? {};
     if (player && (certain || !adding || identifiesByName(version))) return player;
-    const cached = !onlineMode && player?.uuid && player.name === name;
-    if (cached) return player;
     if (!isPlayerName(name)) throw new AppError('player-not-found', { name });
     if (identifiesByName(version)) return { uuid: '', name };
     return onlineMode ? lookupPlayer(name) : { uuid: offlineUuid(name), name };

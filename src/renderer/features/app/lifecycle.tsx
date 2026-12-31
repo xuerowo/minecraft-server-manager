@@ -31,18 +31,22 @@ export const CloseHintDialog = () => {
   );
 };
 
-export const StopDialog = ({ server, onClose }: { server: ServerSummary; onClose: () => void }) => {
+export const StopDialog = (props: {
+  server: ServerSummary;
+  overdue: boolean;
+  onClose: () => void;
+}) => {
+  const { server, overdue, onClose } = props;
   const t = useText();
   const force = async (): Promise<void> => {
     onClose();
     await attempt(call('server.kill', { id: server.id }));
   };
   if (server.state === 'stopped') return null;
-  const stopping = server.state === 'stopping';
   return (
     <Dialog
-      title={t(stopping ? 'stopSlow.title' : 'stopSlow.forceTitle', { name: server.name })}
-      lead={t(stopping ? 'stopSlow.lead' : 'stopSlow.forceLead')}
+      title={t(overdue ? 'stopSlow.title' : 'stopSlow.forceTitle', { name: server.name })}
+      lead={t(overdue ? 'stopSlow.lead' : 'stopSlow.forceLead')}
       onClose={onClose}
       actions={
         <>
@@ -50,7 +54,7 @@ export const StopDialog = ({ server, onClose }: { server: ServerSummary; onClose
             {t('stopSlow.force')}
           </Button>
           <Button tone="primary" onClick={onClose}>
-            {t(stopping ? 'stopSlow.wait' : 'common.cancel')}
+            {t(overdue ? 'stopSlow.wait' : 'common.cancel')}
           </Button>
         </>
       }

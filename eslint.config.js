@@ -1,3 +1,4 @@
+import { isBuiltin } from 'node:module';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
@@ -30,11 +31,11 @@ const LAYERS = {
 
 const layerOf = (file, specifier) => {
   if (specifier === 'electron' || specifier.startsWith('electron/')) return 'electron';
-  if (specifier.startsWith('node:')) return 'node:';
-  const alias = /^@(shared|lib)(?:\/|$)/.exec(specifier);
-  if (alias) return alias[1];
-  if (!specifier.startsWith('.')) return null;
-  const [layer] = relative(SOURCE, resolve(dirname(file), specifier)).split(sep);
+  if (isBuiltin(specifier)) return 'node:';
+  const alias = /^@(shared|lib)(\/.*)?$/.exec(specifier);
+  if (!alias && !specifier.startsWith('.')) return null;
+  const target = alias ? join(SOURCE, alias[1], alias[2] ?? '') : resolve(dirname(file), specifier);
+  const [layer] = relative(SOURCE, target).split(sep);
   return layer;
 };
 

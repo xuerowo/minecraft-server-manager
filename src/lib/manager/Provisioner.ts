@@ -232,7 +232,7 @@ export class Provisioner {
     context: TaskContext,
   ): Promise<{ java: string; identity: JarIdentity }> {
     context.stage('resolving');
-    const download = await resolveServer(kind, version);
+    const download = await context.unlessCancelled(resolveServer(kind, version));
     const java = await this.manager.installJava(recommendedJava(download.javaMajor), context);
     context.stage('downloading');
     await downloadFile(download.url, destination, {
@@ -324,7 +324,14 @@ export class Provisioner {
     const child = new ServerProcess({
       directory,
       java: command.java,
-      args: [...command.jvmArgs, ...command.target, 'nogui', '--port', String(port)],
+      args: [
+        ...command.jvmArgs,
+        ...command.target,
+        ...command.programArgs.filter(arg => !/^(--)?nogui$/.test(arg)),
+        'nogui',
+        '--port',
+        String(port),
+      ],
       guard: this.manager.dependencies.guard,
     });
     const parser = createLineParser();
@@ -335,6 +342,7 @@ export class Provisioner {
     const exited = new Promise<ExitInfo>(resolve => child.once('exit', resolve));
     child.on('line', raw => {
       lines.push(raw);
+      if (lines.length > DIAGNOSIS_LINES * 2) lines.splice(0, DIAGNOSIS_LINES);
       if (ready || parser.parse(raw, Date.now()).kind !== 'ready') return;
       ready = true;
       child.write('stop');

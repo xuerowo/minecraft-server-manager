@@ -24,15 +24,17 @@ export class PropertiesService {
   write(id: string, changes: Record<string, string>): Promise<void> {
     return this.manager.edit(id, async server => {
       this.validate(server.facts.version, changes);
-      if (server.state !== 'stopped') {
-        await server.meta.update({
-          pendingProperties: { ...server.meta.data.pendingProperties, ...changes },
-        });
-        server.restartNeeded = true;
+      const pendingProperties = { ...server.meta.data.pendingProperties, ...changes };
+      if (server.state === 'stopped') {
+        await updateProperties(server.directory, pendingProperties);
+        await server.meta.update({ pendingProperties: {} });
+        await server.refreshFacts();
+        return;
       }
+      await server.meta.update({ pendingProperties });
       await updateProperties(server.directory, changes);
-      if (server.state === 'stopped') await server.refreshFacts();
-      else this.manager.publish(server);
+      server.restartNeeded = true;
+      this.manager.publish(server);
     });
   }
 

@@ -2,8 +2,9 @@ import { readdir, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { WorldInfo } from '@shared/types';
+import { otherWorldsIn } from '../backup';
 import { directorySize, exists } from '../files';
-import { assertWorldName, worldFolders } from '../layout';
+import { assertWorldName, isDimensionFolder, worldFolders } from '../layout';
 import { updateProperties } from '../propertiesFile';
 import { Swap } from '../swap';
 import { findDimensions, isWorldDirectory, readLevel } from '../world/level';
@@ -13,8 +14,10 @@ import type { ManagedServer } from './ManagedServer';
 import type { Provisioner } from './Provisioner';
 import type { ServerManager } from './ServerManager';
 
-const isCompanion = (name: string, all: string[]): boolean =>
-  /_(nether|the_end)$/.test(name) && all.includes(name.replace(/_(nether|the_end)$/, ''));
+const foldersOf = async (serverDir: string, name: string): Promise<string[]> => {
+  const others = await otherWorldsIn(serverDir, name);
+  return worldFolders(name).filter(folder => !others.has(folder));
+};
 
 export class WorldService {
   constructor(
@@ -36,8 +39,10 @@ export class WorldService {
     const names = folders.filter(
       (folder, index) => flags[index] || (facts.hasWorld && folder === facts.worldName),
     );
+    const owned = await Promise.all(names.map(name => foldersOf(server.directory, name)));
+    const companions = new Set(owned.flatMap(own => own.slice(1)));
     const worlds = await Promise.all(
-      names.filter(name => !isCompanion(name, names)).map(name => this.describe(server, name)),
+      names.filter(name => !companions.has(name)).map(name => this.describe(server, name)),
     );
     return worlds.sort(
       (a, b) => Number(b.active) - Number(a.active) || b.modifiedAt - a.modifiedAt,
@@ -46,7 +51,7 @@ export class WorldService {
 
   private async describe(server: ManagedServer, name: string): Promise<WorldInfo> {
     const directory = join(server.directory, name);
-    const sizes = worldFolders(name).map(async folder => {
+    const sizes = (await foldersOf(server.directory, name)).map(async folder => {
       const path = join(server.directory, folder);
       return (await exists(path)) ? directorySize(path) : 0;
     });
@@ -97,7 +102,8 @@ export class WorldService {
     const trimmed = name.trim();
     if (
       !/^[^<>:"/\\|?*.\p{Cc}][^<>:"/\\|?*\p{Cc}]{0,59}$/u.test(trimmed) ||
-      /[. ]$/.test(trimmed)
+      /[. ]$/.test(trimmed) ||
+      isDimensionFolder(trimmed)
     ) {
       throw new AppError('name-invalid', { name: trimmed });
     }
@@ -124,7 +130,7 @@ export class WorldService {
           this.manager.assertLevelFits(level, version, dataVersion);
           context.stage('replacing', false);
           await this.manager.dependencies.release?.(server.worldDirectory);
-          await swap.apply(worldFolders(worldName));
+          await swap.apply(await foldersOf(server.directory, worldName));
         } catch (error) {
           await swap.discardStage();
           throw error;
@@ -138,9 +144,10 @@ export class WorldService {
   remove(id: string, name: string): Promise<void> {
     return this.manager.reserve(id, async server => {
       await this.require(server, name);
-      if (name === server.facts.worldName) throw new AppError('world-in-use', { name });
+      const folders = await foldersOf(server.directory, name);
+      if (folders.includes(server.facts.worldName)) throw new AppError('world-in-use', { name });
       await this.manager.dependencies.release?.(join(server.directory, name));
-      for (const folder of worldFolders(name)) {
+      for (const folder of folders) {
         const path = join(server.directory, folder);
         if (await exists(path)) await this.trash(path);
       }

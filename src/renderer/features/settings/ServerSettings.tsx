@@ -2,9 +2,9 @@ import { ArrowUpCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { LaunchInfo, LaunchSettings, ServerOptions, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
-import { useCall, useDraft } from '../../lib/hooks';
+import { useBusy, useCall, useDraft, type Loaded } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
-import { attempt, openDialog, say, showError } from '../../lib/store';
+import { attempt, draftOf, openDialog, say, showError } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, classes, Field, Input, Select, Switch } from '../../ui/controls';
 import { Confirm } from '../../ui/Confirm';
@@ -15,10 +15,15 @@ import css from './Settings.module.css';
 
 const IDLE_CHOICES = [5, 15, 30, 60];
 
-const General = ({ server }: { server: ServerSummary }) => {
+const General = ({
+  server,
+  options: { data, error, reload, replace },
+}: {
+  server: ServerSummary;
+  options: Loaded<ServerOptions>;
+}) => {
   const t = useText();
   const { id } = server;
-  const { data, error, reload, replace } = useCall('server.options', { id });
   const [name, setName] = useState(server.name);
 
   const rename = async (): Promise<void> => {
@@ -30,8 +35,8 @@ const General = ({ server }: { server: ServerSummary }) => {
     await attempt(call('server.set-options', { id, change: values }).then(replace));
   };
 
-  if (error && !data) return <Failed error={error} onRetry={() => void reload()} />;
-  if (!data) return <Loading />;
+  if (error) return <Failed error={error} onRetry={() => void reload()} />;
+  if (!data) return null;
   return (
     <div className={css.form}>
       <Field label={t('settings.name')} hint={t('settings.nameHint')}>
@@ -91,6 +96,7 @@ const LaunchForm = ({
 }) => {
   const t = useText();
   const [kept, keep] = useDraft<LaunchSettings>(id, 'launch');
+  const [busy, run] = useBusy();
   const draft = kept ?? info.settings;
   const { java, unreadable } = info;
   const setDraft = (next: LaunchSettings): void =>
@@ -110,12 +116,13 @@ const LaunchForm = ({
     }
   };
 
-  const save = async (): Promise<void> => {
-    if (!(await attempt(call('server.set-launch', { id, settings: draft })))) return;
-    say(t('settings.launchSaved'));
-    await onSaved();
-    keep(undefined);
-  };
+  const save = (): Promise<void> =>
+    run(async () => {
+      if (!(await attempt(call('server.set-launch', { id, settings: draft })))) return;
+      say(t('settings.launchSaved'));
+      if (draftOf(id, 'launch') === kept) keep(undefined);
+      await onSaved();
+    });
 
   return (
     <div className={css.form}>
@@ -173,7 +180,7 @@ const LaunchForm = ({
               {t('common.discard')}
             </Button>
           )}
-          <Button tone="primary" onClick={() => void save()}>
+          <Button tone="primary" busy={busy} onClick={() => void save()}>
             {t(unreadable ? 'settings.launchRebuild' : 'common.save')}
           </Button>
         </div>
@@ -182,11 +189,15 @@ const LaunchForm = ({
   );
 };
 
-const Launch = ({ server }: { server: ServerSummary }) => {
-  const { id } = server;
-  const { data, error, reload } = useCall('server.launch', { id }, server.version + server.kind);
-  if (error && !data) return <Failed error={error} onRetry={() => void reload()} />;
-  if (!data) return <Loading />;
+const Launch = ({
+  id,
+  launch: { data, error, reload },
+}: {
+  id: string;
+  launch: Loaded<LaunchInfo>;
+}) => {
+  if (error) return <Failed error={error} onRetry={() => void reload()} />;
+  if (!data) return null;
   return <LaunchForm key={JSON.stringify(data)} id={id} info={data} onSaved={reload} />;
 };
 
@@ -233,22 +244,32 @@ const Maintenance = ({ server }: { server: ServerSummary }) => {
 
 export const ServerSettings = ({ server }: { server: ServerSummary }) => {
   const t = useText();
+  const { id, version, kind } = server;
+  const options = useCall('server.options', { id });
+  const launch = useCall('server.launch', { id }, version + kind);
+  const properties = useCall('server.properties', { id }, version);
+  if ([options, launch, properties].some(({ data, error }) => !data && !error))
+    return (
+      <main className={page.page}>
+        <Loading />
+      </main>
+    );
   return (
     <main className={page.page}>
       <section className={page.section}>
         <div className={page.head}>
           <h2>{t('settings.general')}</h2>
         </div>
-        <General server={server} />
+        <General server={server} options={options} />
       </section>
       <section className={page.section}>
         <div className={page.head}>
           <h2>{t('settings.launch')}</h2>
           <p>{t('settings.launchHint')}</p>
         </div>
-        <Launch server={server} />
+        <Launch id={id} launch={launch} />
       </section>
-      <GameSettings server={server} />
+      <GameSettings server={server} properties={properties} />
       <section className={classes(page.section)}>
         <div className={page.head}>
           <h2>{t('settings.maintenance')}</h2>

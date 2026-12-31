@@ -63,7 +63,7 @@ const Tunnel = ({
 }) => {
   const t = useText();
   const [text, setText] = useState(status.tunnel.address ?? '');
-  const [result, setResult] = useState<'works' | 'fails' | null>(null);
+  const [result, setResult] = useState<{ address: string; works: boolean } | null>(null);
   const [busy, run] = useBusy();
   const { installed, running } = status.tunnel;
   const presence = running ? 'running' : installed ? 'stopped' : 'missing';
@@ -73,7 +73,7 @@ const Tunnel = ({
     run(async () => {
       try {
         const { reachable } = await call('network.set-tunnel', { id: server.id, address: text });
-        setResult(text.trim() ? (reachable ? 'works' : 'fails') : null);
+        setResult({ address: text.trim(), works: reachable });
         onChange();
       } catch (error) {
         showError(error);
@@ -130,9 +130,9 @@ const Tunnel = ({
           </div>
         </li>
       </ol>
-      {result && (
-        <Finding code={result === 'works' ? 'open' : 'fails'}>
-          <p>{t(`network.tunnel.${result}`, params)}</p>
+      {result && result.address !== '' && result.address === text.trim() && (
+        <Finding code={result.works ? 'open' : 'fails'}>
+          <p>{t(result.works ? 'network.tunnel.works' : 'network.tunnel.fails', params)}</p>
         </Finding>
       )}
       <p className={page.dim}>{t('network.tunnel.keepRunning')}</p>
@@ -206,7 +206,9 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
       {error && !status ? (
         <Failed error={error} onRetry={() => void reload()} />
       ) : !status ? (
-        <Loading />
+        <div className={css.waiting}>
+          <Loading />
+        </div>
       ) : (
         <>
           <ul className={css.addresses}>
@@ -275,7 +277,7 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
                 onChange={open => (open ? setConsent('openPort') : void setPort(false))}
               />
             </div>
-            {running ? (
+            {running && (status.autoOpen || status.mapping !== 'off') ? (
               <Finding code={status.mapping}>
                 <b>{t(`network.mapping.${status.mapping}.title`)}</b>
                 <p>{t(`network.mapping.${status.mapping}.what`, params)}</p>

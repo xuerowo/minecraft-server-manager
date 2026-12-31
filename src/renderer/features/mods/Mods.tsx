@@ -308,6 +308,7 @@ const InstalledTab = (props: {
         force: removing.blocked !== undefined,
       });
       setRemoving(null);
+      setUpdates(null);
     } catch (error) {
       const info = toErrorInfo(error);
       if (info.code !== 'mod-needed-by') throw error;
@@ -463,6 +464,7 @@ const InstalledTab = (props: {
 export const Mods = ({ server }: { server: ServerSummary }) => {
   const t = useText();
   const { id } = server;
+  const errorText = useErrorText();
   const quick = useCall('mods.list', { id, lookUp: false });
   const full = useCall('mods.list', { id, lookUp: true }, String(server.task !== undefined));
   const [view, setView] = useState<'installed' | 'search'>('installed');
@@ -486,10 +488,15 @@ export const Mods = ({ server }: { server: ServerSummary }) => {
               { value: 'search', label: t('modsPage.find') },
             ]}
           />
+          {view === 'installed' && full.error && quick.data && (
+            <p className={page.warn}>{errorText(full.error)}</p>
+          )}
           {server.state !== 'stopped' && <p>{t('modsPage.lockedWhileRunning')}</p>}
         </div>
         {view === 'search' ? (
           <SearchTab server={server} locked={locked} />
+        ) : full.error && !quick.data ? (
+          <Failed error={full.error} onRetry={() => void full.reload()} />
         ) : data ? (
           <InstalledTab
             server={server}

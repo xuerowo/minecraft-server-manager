@@ -57,6 +57,8 @@
 
 .address {
   display: flex;
+  min-width: 0;
+  max-width: 100%;
   margin-left: auto;
   overflow: hidden;
   border-radius: var(--radius);
@@ -82,9 +84,24 @@
   background: rgb(255 255 255 / 0.08);
 }
 
+.address button:focus-visible {
+  outline-offset: -2px;
+}
+
 .address span {
   color: var(--text-dim);
   font-weight: 400;
+}
+
+.address button:first-child {
+  min-width: 0;
+}
+
+.address .host {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
 }
 
 .notice {

@@ -7,12 +7,10 @@ export const bestAddress = (status: NetworkStatus | undefined): string | undefin
     status.addresses
       .filter(address => address.kind === kind)
       .map(({ host, port }) => `${host}:${port}`);
-  const tunnelWhen = (reachable: boolean | undefined): string[] =>
-    tunnel.address && tunnel.reachable === reachable ? [tunnel.address] : [];
+  const usableTunnel = tunnel.running && tunnel.reachable !== false ? tunnel.address : undefined;
   return [
-    ...tunnelWhen(true),
     ...(reachability?.verdict === 'reachable' ? ofKind('public') : []),
-    ...tunnelWhen(undefined),
+    ...(usableTunnel ? [usableTunnel] : []),
     ...ofKind('vpn'),
     ...ofKind('lan'),
   ][0];

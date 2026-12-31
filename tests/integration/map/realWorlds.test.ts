@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -93,11 +93,8 @@ describe.skipIf(worlds.length === 0)('worlds on this computer', () => {
       const level = await readLevel(worldDir);
       expect(level.dataVersion).toBeGreaterThan(0);
       const cover = engine.run({ kind: 'cover', worldDir, file, width: 640, height: 280 });
-      const accent = await cover.then(
-        result => result.accent,
-        (error: { code: string }) => error.code,
-      );
-      expect(accent).toMatch(/^#[0-9a-f]{6}$|^map-no-terrain$/);
+      expect((await cover).accent).toMatch(/^#[0-9a-f]{6}$/);
+      expect(statSync(file).size).toBeGreaterThan(1_000);
     }
     const guessed = blocks.looks.filter(look => look.guessed).map(look => look.name);
     expect(guessed.filter(name => name.startsWith('minecraft:'))).toEqual([]);

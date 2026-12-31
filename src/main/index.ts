@@ -1,4 +1,4 @@
-import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
+import { appendFile, mkdir, realpath, rename, stat } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
 import { dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
@@ -223,26 +223,24 @@ class Application {
 
   private async applySettings(change: Partial<AppSettings>): Promise<void> {
     const { manager, backups, settings } = this.services;
-    const { serversPath, backupsPath } = { ...this.settings, ...change };
-    if ((change.serversPath ?? change.backupsPath) && isWithin(serversPath, backupsPath))
-      throw new AppError('backups-inside-servers');
-    const program = dirname(app.getPath('exe'));
-    if ([change.serversPath, change.backupsPath].some(path => path && isWithin(program, path)))
-      throw new AppError('inside-program');
-    if (change.serversPath && change.serversPath !== this.settings.serversPath) {
-      if (!(await isDirectory(change.serversPath))) {
-        throw new AppError('directory-unavailable', { path: change.serversPath });
-      }
+    const chosen = [change.serversPath, change.backupsPath].filter(path => path !== undefined);
+    for (const path of chosen)
+      if (!(await isDirectory(path))) throw new AppError('directory-unavailable', { path });
+    if (chosen.length > 0) {
+      const { serversPath, backupsPath } = { ...this.settings, ...change };
+      if (isWithin(await locationOf(serversPath), await locationOf(backupsPath)))
+        throw new AppError('backups-inside-servers');
+      const program = dirname(app.getPath('exe'));
+      const locations = await Promise.all(chosen.map(locationOf));
+      if (locations.some(path => isWithin(program, path))) throw new AppError('inside-program');
+    }
+    const movesBackups =
+      change.backupsPath !== undefined && change.backupsPath !== this.settings.backupsPath;
+    if (movesBackups && manager.tasks.isRunning('backup', 'restore', 'upgrade'))
+      throw new AppError('server-busy');
+    if (change.serversPath && change.serversPath !== this.settings.serversPath)
       await manager.relocate(change.serversPath);
-    }
-    if (change.backupsPath && change.backupsPath !== this.settings.backupsPath) {
-      if (manager.tasks.isRunning('backup', 'restore', 'upgrade'))
-        throw new AppError('server-busy');
-      if (!(await isDirectory(change.backupsPath))) {
-        throw new AppError('directory-unavailable', { path: change.backupsPath });
-      }
-      backups.relocate(change.backupsPath);
-    }
+    if (movesBackups && change.backupsPath) backups.relocate(change.backupsPath);
     if (change.launchAtLogin !== undefined) {
       app.setLoginItemSettings({ openAtLogin: change.launchAtLogin, args: [HIDDEN_FLAG] });
     }
@@ -256,15 +254,13 @@ class Application {
     this.quitting = true;
     const { manager, backups, network, maps } = this.services;
     if (manager.isBusy()) this.window.send('app.quitting', null);
-    try {
-      await manager.tasks.cancelAll();
-      await manager.stopAll();
-      while (manager.tasks.list().length > 0)
-        await new Promise(resolve => setTimeout(resolve, 100));
-      await network.dispose();
-    } catch (error) {
-      report('quit', error);
-    }
+    const steps = [
+      () => manager.tasks.cancelAll(),
+      () => manager.stopAll(),
+      () => manager.tasks.finished(),
+      () => network.dispose(),
+    ];
+    for (const step of steps) await step().catch((error: unknown) => report('quit', error));
     backups.dispose();
     maps.dispose();
     this.finished = true;
@@ -273,6 +269,8 @@ class Application {
     else app.quit();
   }
 }
+
+const locationOf = (path: string): Promise<string> => realpath(path).catch(() => path);
 
 const main = async (): Promise<void> => {
   if (!app.requestSingleInstanceLock()) {

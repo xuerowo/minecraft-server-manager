@@ -10,6 +10,7 @@ export interface TaskContext {
   stage(stage: TaskStage, cancellable?: boolean): void;
   progress(done: number, total?: number, isBytes?: boolean): void;
   attach(serverId: string): void;
+  unlessCancelled<T>(work: Promise<T>): Promise<T>;
   yieldToStop(): void;
 }
 
@@ -44,10 +45,16 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
   async cancelAll(): Promise<void> {
     const tasks = [...this.active.values()];
     for (const task of tasks) {
+      if (task.progress.kind === 'backup' && !task.yields) continue;
       if (task.progress.cancellable) task.controller.abort();
       else task.abandoned = true;
     }
     await Promise.all(tasks.map(task => task.finished));
+  }
+
+  async finished(): Promise<void> {
+    while (this.active.size > 0)
+      await Promise.all([...this.active.values()].map(task => task.finished));
   }
 
   async giveWay(serverId: string): Promise<void> {
@@ -112,6 +119,15 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
         );
       },
       attach: id => publish({ serverId: id }, true),
+      unlessCancelled: work =>
+        new Promise((resolve, reject) => {
+          const cancel = (): void => reject(new AppError('cancelled'));
+          if (controller.signal.aborted) cancel();
+          controller.signal.addEventListener('abort', cancel, { once: true });
+          work
+            .then(resolve, reject)
+            .finally(() => controller.signal.removeEventListener('abort', cancel));
+        }),
       yieldToStop: () => (entry.yields = true),
     };
 

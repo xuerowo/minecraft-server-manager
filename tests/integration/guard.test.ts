@@ -25,7 +25,7 @@ const prepare = async (port: number): Promise<string> => {
   await writeFile(join(directory, 'eula.txt'), 'eula=true\n');
   await writeFile(
     join(directory, 'server.properties'),
-    `server-port=${port}\nlevel-type=minecraft\\:flat\nview-distance=3\nonline-mode=false\n`,
+    `server-ip=127.0.0.1\nserver-port=${port}\nlevel-type=minecraft\\:flat\nview-distance=3\nonline-mode=false\n`,
   );
   return directory;
 };

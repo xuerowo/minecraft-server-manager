@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { AppError } from '@shared/errors';
 import { exists, readTextIfExists, removeTree, renameWithRetry, writeFileAtomic } from './files';
 import { META_DIR } from './layout';
+import { isGuardRunning, isJavaRunning } from './processes';
+import { readSession } from './session';
 
 const isInnerPath = (path: string): boolean => {
   const parts = path.split(/[\\/]/);
@@ -110,13 +112,18 @@ export class Swap {
         : new AppError('restore-rolled-back', {}, { cause: error });
     }
     await cleanUp(this.root, this.id);
-    await removeTree(journalPath(this.root));
+    await removeTree(journalPath(this.root)).catch(() => undefined);
   }
 
   async discardStage(): Promise<void> {
     await Promise.allSettled([removeTree(this.stage)]);
   }
 }
+
+const isInUse = async (folder: string): Promise<boolean> => {
+  const session = await readSession(folder);
+  return session !== null && (isGuardRunning(session) || isJavaRunning(session));
+};
 
 export const recoverInterruptedSwap = async (
   root: string,
@@ -126,7 +133,12 @@ export const recoverInterruptedSwap = async (
   const journal = await readJournal(root);
   if (journal && !journal.committed) await rollBack(root, journal);
   const leftovers = (await readdir(meta)).filter(name => /^(new|old)-[0-9a-f-]{36}$/.test(name));
-  await Promise.allSettled(leftovers.map(name => removeTree(join(meta, name))));
+  await Promise.allSettled(
+    leftovers.map(async name => {
+      const folder = join(meta, name);
+      if (!(await isInUse(folder))) await removeTree(folder);
+    }),
+  );
   if (journal?.committed) await removeTree(journalPath(root));
   if (!journal) return 'none';
   return journal.committed ? 'completed' : 'rolled-back';

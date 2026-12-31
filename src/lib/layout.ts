@@ -1,7 +1,7 @@
 import { AppError } from '@shared/errors';
-import type { RestoreSelection } from '@shared/types';
+import type { RestorePart } from '@shared/types';
 
-export type ContentCategory = keyof RestoreSelection | 'program' | 'skip';
+export type ContentCategory = RestorePart | 'skip';
 
 export const META_DIR = '.worldstead';
 
@@ -41,6 +41,28 @@ export const worldFolders = (worldName: string): string[] => [
   `${worldName}_the_end`,
 ];
 
+const isFolderOf = (worldName: string, folder: string): boolean =>
+  worldFolders(worldName).some(name => name.toLowerCase() === folder.toLowerCase());
+
+export const isDimensionFolder = (name: string): boolean => /_(nether|the_end)$/i.test(name);
+
+export const OVERWORLD_FOLDERS = ['region', 'dimensions/minecraft/overworld'];
+
+export const otherWorlds = (
+  worlds: string[],
+  worldName: string,
+  hasOverworld: (folder: string) => boolean,
+): ReadonlySet<string> =>
+  new Set(
+    worlds
+      .flatMap(worldFolders)
+      .filter(
+        folder =>
+          folder.toLowerCase() !== worldName.toLowerCase() &&
+          (!isFolderOf(worldName, folder) || hasOverworld(folder)),
+      ),
+  );
+
 const RESERVED_FOLDERS = new Set([...DISPOSABLE, ...MOD_FOLDERS, 'config']);
 
 export const assertWorldName = (name: string): void => {
@@ -65,12 +87,12 @@ export const worldsAmong = (paths: Iterable<string>): string[] => {
 export const classify = (
   path: string,
   worldName: string,
-  otherWorlds: ReadonlySet<string> = new Set(),
+  others: ReadonlySet<string> = new Set(),
 ): ContentCategory => {
   const [top = ''] = path.split('/');
-  if (worldFolders(worldName).includes(top))
-    return path.endsWith('/session.lock') ? 'skip' : 'world';
-  if (DISPOSABLE.has(top) || otherWorlds.has(top)) return 'skip';
+  if (others.has(top)) return 'skip';
+  if (isFolderOf(worldName, top)) return path.endsWith('/session.lock') ? 'skip' : 'world';
+  if (DISPOSABLE.has(top)) return 'skip';
   if (PLAYER_LISTS.includes(path)) return 'playerLists';
   if (MOD_FOLDERS.includes(top)) return 'mods';
   if (/\.jar$/i.test(top)) return 'program';

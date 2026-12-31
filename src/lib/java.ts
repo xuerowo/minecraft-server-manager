@@ -174,6 +174,8 @@ export class JavaStore {
       onProgress('verifying', 1, 1);
       const probe = await probeJava(join(unpacked, 'bin', 'java.exe'));
       if (probe?.major !== major) throw new AppError('java-download-failed', { major });
+      signal.throwIfAborted();
+      if (await exists(runtime.path)) return runtime;
       const target = join(this.root, String(major));
       await removeTree(target);
       await renameWithRetry(unpacked, target);

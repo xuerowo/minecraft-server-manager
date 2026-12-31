@@ -18,7 +18,12 @@ import type {
 } from '@shared/types';
 import { findServerJar, identifyServer, splitFolderName } from '../detect';
 import { exists, isMissing, readTextIfExists } from '../files';
-import { programOption, readCommand, toLaunchSettings, type LaunchCommand } from '../launchScript';
+import {
+  propertyOverrides,
+  readCommand,
+  toLaunchSettings,
+  type LaunchCommand,
+} from '../launchScript';
 import { UsageMeter } from '../metrics';
 import { readProperties, updateProperties } from '../propertiesFile';
 import { ServerProcess, type ExitInfo, type GuardLauncher } from '../serverProcess';
@@ -69,6 +74,12 @@ interface Events {
   'stop-slow': [];
 }
 
+const nameOnDisk = async (directory: string, name: string): Promise<string> => {
+  const names = await readdir(directory);
+  if (names.includes(name)) return name;
+  return names.find(other => other.toLowerCase() === name.toLowerCase()) ?? name;
+};
+
 const holdsWorld = async (directory: string): Promise<boolean> =>
   (await isWorldDirectory(directory)) || (await findDimensions(directory)).length > 0;
 
@@ -99,6 +110,7 @@ export class ManagedServer extends EventEmitter<Events> {
   startedAt: number | undefined;
   readyAt: number | undefined;
   restartNeeded = false;
+  stopRequested = false;
   readonly players = new Map<string, OnlinePlayer>();
   emptySince: number | undefined;
 
@@ -137,9 +149,11 @@ export class ManagedServer extends EventEmitter<Events> {
       script?.target[0] === '-jar' ? script.target[1] : undefined,
     );
     const identity = await identifyServer(directory, jar);
-    const override = (...names: string[]): string | undefined =>
-      script ? programOption(script, ...names) : undefined;
-    const worldName = override('--world', '-w') ?? (properties.get('level-name') || 'world');
+    const overrides = script ? propertyOverrides(script) : {};
+    const worldName = await nameOnDisk(
+      directory,
+      overrides['level-name'] ?? (properties.get('level-name') || 'world'),
+    );
     const { version } = splitFolderName(id);
     return {
       kind: identity.kind,
@@ -148,7 +162,7 @@ export class ManagedServer extends EventEmitter<Events> {
       jar,
       worldName,
       hasWorld: await holdsWorld(join(directory, worldName)),
-      port: Number(override('--port', '-p') ?? properties.get('server-port')) || 25565,
+      port: Number(overrides['server-port'] ?? properties.get('server-port')) || 25565,
       maxPlayers: Number(properties.get('max-players')) || 20,
       gamemode: properties.get('gamemode') ?? 'survival',
       difficulty: properties.get('difficulty') ?? 'easy',
@@ -182,6 +196,7 @@ export class ManagedServer extends EventEmitter<Events> {
     this.startedAt = Date.now();
     this.readyAt = undefined;
     this.restartNeeded = false;
+    this.stopRequested = false;
     this.state = 'starting';
 
     const child = new ServerProcess({
@@ -297,6 +312,7 @@ export class ManagedServer extends EventEmitter<Events> {
 
   stop(): Promise<void> {
     if (this.state === 'stopped') return Promise.resolve();
+    this.stopRequested = true;
     if (this.state !== 'stopping') {
       this.active().write('stop');
       this.enterStopping();

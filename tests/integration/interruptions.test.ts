@@ -57,6 +57,7 @@ test('重新啟動、聊天冒充存檔、備份途中停止、程式外執行�
     () => manager.remove(id),
     () => backups.create(id, 'manual'),
     () => provisioner.upgrade(id, 'vanilla', '1.21.10'),
+    () => manager.acceptEula(id),
   ])
     expect(await attempt().then(() => 'done', code)).toBe('running-elsewhere');
   expect(await backups.list(id)).toHaveLength(before);
@@ -66,4 +67,7 @@ test('重新啟動、聊天冒充存檔、備份途中停止、程式外執行�
   await manager.start(id);
   await running(server);
   await stop(id);
+
+  await manager.stopAll();
+  expect(await manager.start(id).catch(code)).toBe('cancelled');
 }, 300_000);

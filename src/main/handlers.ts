@@ -323,6 +323,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
         backupId: text,
         selection: z.object({
           world: z.boolean(),
+          program: z.boolean(),
           settings: z.boolean(),
           playerLists: z.boolean(),
           mods: z.boolean(),

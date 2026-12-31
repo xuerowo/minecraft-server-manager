@@ -22,10 +22,13 @@ import {
   COVER_WIDTH,
   coverFromCamera,
   dragged,
+  isOnScreen,
+  levelFor,
+  tilesAround,
+  tileSpot,
   toScreen,
   toWorld,
-  visibleTiles,
-  wheeled,
+  wheelFactor,
   zoomAt,
   type Camera,
   type Move,
@@ -37,6 +40,8 @@ import css from './Stage.module.css';
 import { PictureShelf } from './tiles';
 
 const KEY_STEP = 90;
+const PRELOAD_MARGIN = 256;
+const GLIDE_MS = 70;
 const POLLING = { delay: 0, interval: 4_000 };
 
 interface Scene {
@@ -45,7 +50,32 @@ interface Scene {
   dimension: Dimension;
   pointer: { left: number; top: number } | null;
   pictures: number;
+  gliding: boolean;
 }
+
+interface Glide {
+  rest: number;
+  left: number;
+  top: number;
+  frame: number;
+  at: number;
+}
+
+const placeOf = (dimension: Dimension, level: number, x: number, z: number): string =>
+  `${dimension}/${level}/${x}/${z}`;
+
+const cachedTiles = (shelf: PictureShelf, dimension: Dimension, current: number) =>
+  [...shelf.loaded()]
+    .flatMap(([place, image]) => {
+      const [name, level, x, z] = place.split('/');
+      return name === dimension && z !== undefined
+        ? [{ image, level: Number(level), x: Number(x), z: Number(z) }]
+        : [];
+    })
+    .sort(
+      (a, b) =>
+        Math.abs(b.level - current) - Math.abs(a.level - current) || Number(a.level > b.level),
+    );
 
 export const Explorer = (props: {
   server: ServerSummary;
@@ -69,9 +99,10 @@ export const Explorer = (props: {
       dimension: 'overworld',
       pointer: null,
       pictures: 0,
+      gliding: false,
     };
   });
-  const { camera, size, dimension, pointer, pictures } = scene;
+  const { camera, size, dimension, pointer, pictures, gliding } = scene;
   const [shelf] = useState(
     () => new PictureShelf(() => change(now => ({ ...now, pictures: now.pictures + 1 }))),
   );
@@ -96,9 +127,13 @@ export const Explorer = (props: {
     }
     context.setTransform(ratio, 0, 0, ratio, 0, 0);
     context.imageSmoothingEnabled = camera.scale < 1;
-    context.fillStyle = '#0f1411';
-    context.fillRect(0, 0, size.width, size.height);
-    const backdrop = cover && dimension === 'overworld' ? shelf.get(cover, cover) : null;
+    const overview = cover !== '' && dimension === 'overworld';
+    const backdrop = overview ? shelf.get(cover, cover) : null;
+    context.clearRect(0, 0, size.width, size.height);
+    if (!overview || backdrop) {
+      context.fillStyle = '#0f1411';
+      context.fillRect(0, 0, size.width, size.height);
+    }
     if (backdrop) {
       const { x, z, scale } = view.coverCenter;
       const factor = camera.scale / scale;
@@ -107,21 +142,57 @@ export const Explorer = (props: {
       const h = COVER_HEIGHT * factor;
       context.drawImage(backdrop, center.left - w / 2, center.top - h / 2, w, h);
     }
-    for (const tile of visibleTiles(camera, size)) {
-      const image = shelf.get(
-        `${dimension}/${tile.level}/${tile.x}/${tile.z}`,
-        tileUrl(server.id, dimension, tile.level, tile.x, tile.z, view.revision),
-      );
-      if (image)
+    if (!gliding)
+      for (const { level, x, z } of tilesAround(camera, size, PRELOAD_MARGIN))
+        shelf.get(
+          placeOf(dimension, level, x, z),
+          tileUrl(server.id, dimension, level, x, z, view.revision),
+        );
+    for (const { image, level, x, z } of cachedTiles(shelf, dimension, levelFor(camera))) {
+      const spot = tileSpot(camera, size, level, x, z);
+      if (isOnScreen(spot, size))
         context.drawImage(
           image,
-          tile.left,
-          tile.top,
-          tile.right - tile.left,
-          tile.bottom - tile.top,
+          spot.left,
+          spot.top,
+          spot.right - spot.left,
+          spot.bottom - spot.top,
         );
     }
-  }, [camera, size, dimension, pictures, cover, server.id, shelf, view]);
+  }, [camera, size, dimension, pictures, gliding, cover, server.id, shelf, view]);
+
+  const glide = useRef<Glide>({ rest: 0, left: 0, top: 0, frame: 0, at: 0 });
+  const zoomTo = useCallback(
+    (factor: number, left: number, top: number) => {
+      const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still) return move((from, area) => zoomAt(from, area, left, top, factor));
+      const now = glide.current;
+      Object.assign(now, { left, top, rest: now.rest + Math.log(factor) });
+      const advance = (at: number): void => {
+        const share = 1 - Math.exp(-(at - now.at) / GLIDE_MS);
+        const step = Math.abs(now.rest) < 0.01 ? now.rest : now.rest * share;
+        now.rest -= step;
+        now.at = at;
+        now.frame = now.rest === 0 ? 0 : requestAnimationFrame(advance);
+        change(scene => ({
+          ...scene,
+          gliding: now.rest !== 0,
+          camera: zoomAt(scene.camera, scene.size, now.left, now.top, Math.exp(step)),
+        }));
+      };
+      if (now.frame !== 0) return;
+      now.at = performance.now();
+      now.frame = requestAnimationFrame(advance);
+    },
+    [change, move],
+  );
+  useEffect(() => {
+    const now = glide.current;
+    return () => {
+      cancelAnimationFrame(now.frame);
+      now.frame = 0;
+    };
+  }, []);
 
   const position = useCallback((event: { clientX: number; clientY: number }) => {
     const box = surface.current?.getBoundingClientRect();
@@ -151,10 +222,7 @@ export const Explorer = (props: {
     if (event.button === 0) holdRef.current = { x: event.clientX, y: event.clientY };
   };
 
-  const zoom = (factor: number): void =>
-    move((from, { width, height }) =>
-      zoomAt(from, { width, height }, width / 2, height / 2, factor),
-    );
+  const zoom = (factor: number): void => zoomTo(factor, size.width / 2, size.height / 2);
 
   const steer = (event: KeyboardEvent): void => {
     if (event.defaultPrevented) return;
@@ -212,7 +280,7 @@ export const Explorer = (props: {
         onPointerLeave={() => change(now => ({ ...now, pointer: null }))}
         onWheel={event => {
           const { left, top } = position(event);
-          move(wheeled(event.deltaY, left, top));
+          if (event.deltaY !== 0) zoomTo(wheelFactor(event.deltaY), left, top);
         }}
         onKeyDown={steer}
       >
@@ -270,6 +338,11 @@ export const Explorer = (props: {
           >
             {t('explore.useAsCover')}
           </Button>
+        )}
+        {shelf.broken && (
+          <p className={css.broken} role="status">
+            {t('explore.broken')}
+          </p>
         )}
         <p id={keysId} className={css.keys}>
           {t('explore.keys')}

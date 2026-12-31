@@ -1,7 +1,7 @@
 import { createBackup, restoreBackup } from '@lib/backup';
 
 const [directory = '', backups = '', ...archives] = process.argv.slice(2);
-const everything = { world: true, settings: true, playerLists: true, mods: false };
+const everything = { world: true, program: false, settings: true, playerLists: true, mods: false };
 const subject = {
   id: 'a',
   key: 'key-a',

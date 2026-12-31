@@ -9,7 +9,7 @@ test('連接埠被占用、start.bat 損壞時，照畫面上的指示就能修�
   const directory = join(workspace.servers, id);
   const start = page.getByRole('button', { name: '啟動', exact: true });
 
-  const blocker = createServer().listen(25761);
+  const blocker = createServer().listen(25761, '127.0.0.1');
   await start.click();
   await expect(page.getByRole('alert')).toContainText('連接埠 25761 正被其他程式使用');
   await new Promise(resolve => blocker.close(resolve));
@@ -49,6 +49,12 @@ test('沒儲存的設定切走再回來還在，丟棄後才消失', async ({ la
   const saved = await ask(page, 'server.properties', { id: first });
   expect(saved.values.motd).toBe('還沒存');
   await expect(page.getByRole('img', { name: '有還沒儲存的變更' })).toBeHidden();
+
+  await motd.fill('不要了');
+  await page.getByRole('button', { name: '放棄變更' }).click();
+  await expect(motd).toHaveValue('還沒存');
+  await expect(page.getByRole('img', { name: '有還沒儲存的變更' })).toBeHidden();
+  expect((await ask(page, 'server.properties', { id: first })).values.motd).toBe('還沒存');
 });
 
 test('伺服器資料夾讀不到時說明原因，不會當成沒有伺服器', async ({ workspace, launch }) => {

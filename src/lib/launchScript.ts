@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { LaunchSettings } from '@shared/types';
 import { isMissing, readTextIfExists, toFileError, writeFileAtomic } from './files';
+import { updateProperties } from './propertiesFile';
 
 export const SCRIPT_NAME = 'start.bat';
 
@@ -130,13 +131,51 @@ export const setScriptAside = async (serverDir: string): Promise<void> => {
   });
 };
 
-export const programOption = (command: LaunchCommand, ...names: string[]): string | undefined => {
-  for (const [index, arg] of command.programArgs.entries()) {
-    const [name = '', ...value] = arg.split('=');
-    if (names.includes(name))
-      return value.length > 0 ? value.join('=') : command.programArgs[index + 1];
-  }
-  return undefined;
+const takeOption = (
+  args: string[],
+  names: readonly string[],
+): { value: string | undefined; rest: string[] } => {
+  const index = args.findIndex(arg => names.includes(arg.split('=')[0] ?? ''));
+  if (index === -1) return { value: undefined, rest: args };
+  const [, ...inline] = (args[index] ?? '').split('=');
+  const attached = inline.length > 0;
+  return {
+    value: attached ? inline.join('=') : args[index + 1],
+    rest: args.toSpliced(index, attached ? 1 : 2),
+  };
+};
+
+const PROPERTY_OPTIONS = {
+  'level-name': ['--world', '-w'],
+  'server-port': ['--port', '-p'],
+} as const;
+
+export const programOption = (
+  command: LaunchCommand,
+  ...names: readonly string[]
+): string | undefined => takeOption(command.programArgs, names).value;
+
+export const propertyOverrides = (
+  command: LaunchCommand,
+): Partial<Record<keyof typeof PROPERTY_OPTIONS, string>> =>
+  Object.fromEntries(
+    Object.entries(PROPERTY_OPTIONS).flatMap(([key, names]) => {
+      const value = programOption(command, ...names);
+      return value === undefined ? [] : [[key, value]];
+    }),
+  );
+
+export const movePropertiesOutOfScript = async (serverDir: string): Promise<boolean> => {
+  const command = await readCommand(serverDir);
+  const overrides = propertyOverrides(command);
+  if (Object.keys(overrides).length === 0) return false;
+  const programArgs = Object.values(PROPERTY_OPTIONS).reduce<string[]>(
+    (args, names) => takeOption(args, names).rest,
+    command.programArgs,
+  );
+  await updateProperties(serverDir, overrides);
+  await writeCommand(serverDir, { ...command, programArgs });
+  return true;
 };
 
 const MEMORY_FLAG = /^-Xm([sx])(\d+)([kmgt]?)$/i;

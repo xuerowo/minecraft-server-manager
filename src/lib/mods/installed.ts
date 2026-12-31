@@ -15,7 +15,6 @@ import {
   type ModrinthVersion,
   type ReleaseChannel,
 } from './modrinth';
-import { recoverInterrupted } from './transaction';
 
 export const DISABLED_SUFFIX = '.disabled';
 const JAR = /\.jar(\.disabled)?$/i;
@@ -36,7 +35,6 @@ const published = new Map<string, Published>();
 export const publishedAs = (mod: ScannedMod): Published | undefined => published.get(mod.sha512);
 
 export const scanMods = async (context: ModsContext): Promise<ScannedMod[]> => {
-  await recoverInterrupted(context);
   const folder = modsFolder(context);
   const names = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
     if (error.code === 'ENOENT') return [];

@@ -5,6 +5,7 @@ import { bestAddress } from '../../../src/renderer/features/connect/address';
 const status = (
   reachable: boolean | undefined,
   verdict?: 'reachable' | 'cgnat',
+  running = true,
 ): NetworkStatus => ({
   addresses: [
     { kind: 'lan', label: 'Wi-Fi', host: '192.168.0.2', port: 25565 },
@@ -18,7 +19,7 @@ const status = (
   allowCheck: true,
   tunnel: {
     installed: true,
-    running: true,
+    running,
     address: 'a.joinmc.link',
     ...(reachable === undefined ? {} : { reachable }),
   },
@@ -26,7 +27,9 @@ const status = (
 });
 
 test.each([
-  ['測試成功的隧道', status(true, 'reachable'), 'a.joinmc.link'],
+  ['外網直連優先於測試成功的隧道', status(true, 'reachable'), '8.8.4.4:25565'],
+  ['外網不通時用測試成功的隧道', status(true, 'cgnat'), 'a.joinmc.link'],
+  ['隧道程式沒在執行時不用隧道', status(true, 'cgnat', false), '192.168.0.2:25565'],
   ['已驗證的外網直連優先於測試失敗的隧道', status(false, 'reachable'), '8.8.4.4:25565'],
   ['已驗證的外網直連優先於沒測過的隧道', status(undefined, 'reachable'), '8.8.4.4:25565'],
   ['沒測過的隧道', status(undefined, 'cgnat'), 'a.joinmc.link'],

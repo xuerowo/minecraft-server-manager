@@ -192,7 +192,7 @@ const runCopy = async (jobs: CopyJob[], options: CopyWorldOptions): Promise<void
   let done = 0;
   for (const { from, to, size } of jobs) {
     if (options.signal?.aborted) throw new AppError('cancelled');
-    await cp(from, to, { preserveTimestamps: true });
+    await cp(from, to, { preserveTimestamps: true, dereference: true });
     options.onProgress?.((done += size), total);
   }
 };

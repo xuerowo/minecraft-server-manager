@@ -80,16 +80,18 @@ const Dialogs = () => {
   const dialog = useStore(state => state.dialog);
   const servers = useStore(state => state.servers);
   const slow = useStore(state => state.servers[state.slowStops[0] ?? '']);
-  if (slow) return <StopDialog server={slow} onClose={() => settleSlowStop(slow.id)} />;
+  if (slow) return <StopDialog overdue server={slow} onClose={() => settleSlowStop(slow.id)} />;
   if (!dialog) return null;
   const server = 'id' in dialog ? servers[dialog.id] : undefined;
   switch (dialog.kind) {
     case 'create':
       return <CreateDialog />;
     case 'import':
-      return <ImportDialog path={dialog.path} />;
+      return <ImportDialog key={dialog.path} path={dialog.path} />;
     case 'replace-world':
-      return server ? <ReplaceWorldDialog server={server} path={dialog.path} /> : null;
+      return server ? (
+        <ReplaceWorldDialog key={dialog.path} server={server} path={dialog.path} />
+      ) : null;
     case 'connect':
       return server ? <ConnectDialog server={server} /> : null;
     case 'upgrade':
@@ -99,7 +101,7 @@ const Dialogs = () => {
     case 'close-hint':
       return <CloseHintDialog />;
     case 'force-stop':
-      return server ? <StopDialog server={server} onClose={closeDialog} /> : null;
+      return server ? <StopDialog overdue={false} server={server} onClose={closeDialog} /> : null;
   }
 };
 

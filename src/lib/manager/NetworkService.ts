@@ -77,7 +77,7 @@ export class NetworkService extends EventEmitter<{ changed: [string] }> {
   private memoryOf(server: ManagedServer): Promise<NetworkMemory> {
     const known = this.memories.get(server.id);
     if (known) return known;
-    const memory = NetworkMemory.load(server.directory);
+    const memory = NetworkMemory.load(server.directory, this.manager.dependencies.machine);
     this.memories.set(server.id, memory);
     memory.catch(() => this.memories.delete(server.id));
     return memory;

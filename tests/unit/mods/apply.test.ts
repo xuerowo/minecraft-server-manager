@@ -166,7 +166,7 @@ test('更新可以沿用相同檔名，停用中的項目更新後維持停用',
   expect(Object.keys(await snapshot(context.serverDir))).toHaveLength(2);
 });
 
-test('程式在換檔途中被關閉時，下次讀取清單會放回舊檔', async () => {
+test('程式在換檔途中被關閉時，復原會放回舊檔', async () => {
   const context = await createContext('fabric', '1.21.8', {
     'same.jar': await fabricJar('same'),
     'pending.jar': await fabricJar('pending'),
@@ -191,10 +191,9 @@ test('程式在換檔途中被關閉時，下次讀取清單會放回舊檔', as
       replaced: ['same.jar', 'pending.jar'],
     }),
   );
-  await Promise.all([
-    listInstalled(context, { lookUp: false }),
-    listInstalled(context, { lookUp: false }),
-  ]);
+  await listInstalled(context, { lookUp: false });
+  expect(await snapshot(staging)).not.toEqual({});
+  await Promise.all([recoverInterrupted(context), recoverInterrupted(context)]);
   expect(await snapshot(context.serverDir)).toEqual(before);
 });
 

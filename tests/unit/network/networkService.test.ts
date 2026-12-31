@@ -7,7 +7,7 @@ import type { ServerManager } from '@lib/manager/ServerManager';
 import { discoverGateway } from '@lib/network/discovery';
 import { createPortMapper } from '@lib/network/port-mapper';
 import type { ServerState } from '@shared/types';
-import { temporaryDirectory } from '../../helpers/temp';
+import { temporaryDirectory, writeTree } from '../../helpers/temp';
 import { FakeRouter, type FakeRouterBehaviour } from './fake-router';
 
 const PORT = 25_565;
@@ -42,6 +42,7 @@ type FakeServer = ReturnType<typeof createServer>;
 
 const open = (router: FakeRouter, servers: FakeServer[], changes: Partial<NetworkTools> = {}) => {
   const manager = Object.assign(new EventEmitter(), {
+    dependencies: { machine: 'this-computer' },
     all: () => servers,
     get: (id: string) => servers.find(server => server.id === id),
     setOptions: (id: string, change: object) =>
@@ -243,3 +244,18 @@ test('隧道位址記住測試結果，清空時通知介面', async () => {
 });
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+test('從別台電腦搬來的開埠紀錄不採用，不會收回別人的轉發', async () => {
+  const router = await startRouter();
+  const server = createServer(await temporaryDirectory());
+  await writeTree(server.directory, {
+    '.worldstead/network.json': JSON.stringify({
+      machine: 'another-computer',
+      mappings: [{ port: PORT, description: null }],
+    }),
+  });
+  const { network } = open(router, [server]);
+  await network.releaseLeftovers();
+  expect(router.actions.filter(action => /DeletePortMapping/.test(action))).toEqual([]);
+  expect((await network.status('test')).leftoverPort).toBeUndefined();
+});

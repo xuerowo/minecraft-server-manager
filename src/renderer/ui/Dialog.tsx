@@ -25,7 +25,10 @@ export const Dialog = (props: {
             onEscapeKeyDown={event => !props.onClose && event.preventDefault()}
             onCloseAutoFocus={event => {
               event.preventDefault();
-              if (opener instanceof HTMLElement) opener.focus();
+              const target = opener?.isConnected
+                ? opener
+                : document.querySelector('[role="tab"][aria-selected="true"]');
+              if (target instanceof HTMLElement) target.focus();
             }}
             onPointerDownOutside={event => event.preventDefault()}
           >

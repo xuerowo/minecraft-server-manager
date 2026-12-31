@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toErrorInfo, type ErrorInfo } from '@shared/errors';
 import type { CommandInput, CommandName, CommandOutput } from '@shared/ipc';
 import type { ServerSummary } from '@shared/types';
-import { call } from './api';
+import { answerTo, call, keepAnswer } from './api';
 import { keepDraft, useStore } from './store';
 
 export const useSelected = (): ServerSummary | undefined =>
@@ -12,6 +12,12 @@ export const useServer = (id: string): ServerSummary | undefined =>
   useStore(state => state.servers[id]);
 
 export const useStamp = (id: string): number => useStore(state => state.stamps[id] ?? 0);
+
+export const useBackupStamp = (): string =>
+  useStore(state => {
+    const { serversPath, backupsPath, backupLimitGb } = state.status?.settings ?? {};
+    return JSON.stringify([state.backupChanges, serversPath, backupsPath, backupLimitGb]);
+  });
 
 export interface Loaded<T> {
   data: T | undefined;
@@ -31,37 +37,44 @@ export const useCall = <Name extends CommandName>(
     data?: CommandOutput<Name>;
     error?: ErrorInfo;
     loading: boolean;
-  }>({
-    key: '',
-    loading: true,
-  });
+  }>(() => ({ key: name + JSON.stringify(input), ...answerTo(name, input), loading: true }));
   const serialized = JSON.stringify(input);
   const latest = useRef(0);
 
-  const reload = useCallback(async () => {
+  const key = name + serialized;
+  if (state.key !== key) setState({ key, ...answerTo(name, input), loading: true });
+
+  const load = useCallback(() => {
     const ticket = ++latest.current;
-    const key = name + serialized;
-    setState(previous =>
-      previous.key === key ? { ...previous, loading: true } : { key, loading: true },
+    const asked = JSON.parse(serialized) as CommandInput<Name>;
+    const settle = (answer: { data?: CommandOutput<Name>; error?: ErrorInfo }): void => {
+      if (ticket !== latest.current) return;
+      keepAnswer(name, asked, answer.data);
+      setState({ key, ...answer, loading: false });
+    };
+    return call(name, asked).then(
+      data => settle({ data }),
+      (error: unknown) => settle({ error: toErrorInfo(error) }),
     );
-    try {
-      const data = await call(name, JSON.parse(serialized) as CommandInput<Name>);
-      if (ticket === latest.current) setState({ key, data, loading: false });
-    } catch (error) {
-      if (ticket === latest.current) {
-        setState(previous => ({ ...previous, key, error: toErrorInfo(error), loading: false }));
-      }
-    }
-  }, [name, serialized]);
+  }, [key, name, serialized]);
 
   useEffect(() => {
-    void reload();
-  }, [reload, stamp]);
+    void load();
+  }, [load, stamp]);
 
-  const replace = useCallback((data: CommandOutput<Name>) => {
-    latest.current++;
-    setState(previous => ({ key: previous.key, data, loading: false }));
-  }, []);
+  const reload = useCallback(() => {
+    setState(previous => ({ ...previous, loading: true }));
+    return load();
+  }, [load]);
+
+  const replace = useCallback(
+    (data: CommandOutput<Name>) => {
+      latest.current++;
+      keepAnswer(name, JSON.parse(serialized) as CommandInput<Name>, data);
+      setState(previous => ({ key: previous.key, data, loading: false }));
+    },
+    [name, serialized],
+  );
 
   return { data: state.data, error: state.error, loading: state.loading, reload, replace };
 };

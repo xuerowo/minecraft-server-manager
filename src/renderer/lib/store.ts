@@ -8,7 +8,7 @@ import type {
   ServerSummary,
   TaskProgress,
 } from '@shared/types';
-import { call } from './api';
+import { call, forgetAnswers } from './api';
 
 const LINE_LIMIT = 5_000;
 const SAMPLE_LIMIT = 720;
@@ -47,6 +47,7 @@ interface State {
   stamps: Record<string, number>;
   drafts: Record<string, Record<string, unknown>>;
   commands: Record<string, string[]>;
+  backupChanges: number;
   slowStops: string[];
   toasts: Toast[];
   problem: ErrorInfo | null;
@@ -68,6 +69,7 @@ export const useStore = create<State>()(() => ({
   stamps: {},
   drafts: {},
   commands: {},
+  backupChanges: 0,
   slowStops: [],
   toasts: [],
   problem: null,
@@ -117,6 +119,14 @@ export const settleSlowStop = (id: string): void =>
       : state,
   );
 
+export const draftOf = (id: string, part: string): unknown => get().drafts[id]?.[part];
+
+const dropDrafts = (id: string): void =>
+  set(state => {
+    const { [id]: _dropped, ...rest } = state.drafts;
+    return { drafts: rest };
+  });
+
 export const keepDraft = (id: string, part: string, draft: unknown): void =>
   set(state => {
     const { [part]: _previous, ...rest } = state.drafts[id] ?? {};
@@ -142,23 +152,26 @@ export const selectTab = (tab: Tab): void => set({ tab });
 const push = <T>(list: T[] | undefined, items: T[], limit: number): T[] =>
   [...(list ?? []), ...items].slice(-limit);
 
-const loaded = new Set<string>();
+const loaded = new Map<string, symbol>();
 
 const loadServer = async (id: string): Promise<void> => {
   if (loaded.has(id)) return;
-  loaded.add(id);
+  const visit = Symbol(id);
+  loaded.set(id, visit);
   try {
     const [lines, events, metrics] = await Promise.all([
       call('server.console', { id }),
       call('server.events', { id }),
       call('server.metrics', { id }),
     ]);
+    if (loaded.get(id) !== visit) return;
     set(state => ({
       lines: { ...state.lines, [id]: lines },
       events: { ...state.events, [id]: events },
       samples: { ...state.samples, [id]: metrics.samples },
     }));
   } catch (error) {
+    if (loaded.get(id) !== visit) return;
     loaded.delete(id);
     showError(error);
   }
@@ -204,6 +217,9 @@ const receiveServer = (server: ServerSummary): void => {
     order: state.order.includes(server.id) ? state.order : [server.id, ...state.order],
   }));
   if (server.state !== 'stopping') settleSlowStop(server.id);
+  const { dialog } = get();
+  if (server.state === 'stopped' && dialog?.kind === 'force-stop' && dialog.id === server.id)
+    closeDialog();
   if (known?.state !== server.state) bump(server.id);
   if (get().selected === null) selectServer(server.id);
 };
@@ -220,6 +236,7 @@ const PER_SERVER = [
 
 const forgetServer = (id: string): void => {
   loaded.delete(id);
+  forgetAnswers(id);
   settleSlowStop(id);
   set(state => ({
     ...Object.fromEntries(
@@ -236,11 +253,16 @@ const forgetServer = (id: string): void => {
   else set({ selected: null, tab: 'overview' });
 };
 
-const receiveTask = (task: TaskProgress): void =>
+const REWRITING = ['restore', 'import', 'upgrade'];
+
+const receiveTask = (task: TaskProgress): void => {
   set(state => {
     const { [task.id]: _previous, ...rest } = state.tasks;
     return { tasks: task.state === 'active' ? { ...rest, [task.id]: task } : rest };
   });
+  if (task.state === 'done' && task.serverId && REWRITING.includes(task.kind))
+    dropDrafts(task.serverId);
+};
 
 export const connectStore = (): void => {
   const { on } = window.worldstead;
@@ -268,7 +290,10 @@ export const connectStore = (): void => {
     set(state => ({ slowStops: [...state.slowStops, id] }));
   });
   on('task.changed', receiveTask);
-  on('backups.changed', ({ id }) => bump(id));
+  on('backups.changed', ({ id }) => {
+    set(state => ({ backupChanges: state.backupChanges + 1 }));
+    bump(id);
+  });
   on('network.changed', ({ id }) => bump(id));
   on('map.changed', ({ id }) => bump(id));
   on('app.status', status => set({ status }));

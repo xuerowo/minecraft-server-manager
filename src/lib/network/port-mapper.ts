@@ -133,7 +133,8 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
           () => 'no-router' as const,
         );
         setHeldState(port, entry, outcome === 'no-router' ? outcome : outcome.state);
-        scheduleRenewal(port, entry);
+        if (created.has(port)) scheduleRenewal(port, entry);
+        else release(port);
       });
     }, delay);
     entry.timer.unref();

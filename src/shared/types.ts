@@ -214,7 +214,7 @@ export interface BackupInfo {
   version: string;
   worldName: string;
   note: string;
-  includesConfig: boolean;
+  parts: RestorePart[];
   legacy: boolean;
   expires: boolean;
   damaged?: boolean;
@@ -229,12 +229,9 @@ export interface BackupUsage {
   orphans: BackupInfo[];
 }
 
-export interface RestoreSelection {
-  world: boolean;
-  settings: boolean;
-  playerLists: boolean;
-  mods: boolean;
-}
+export type RestorePart = 'world' | 'program' | 'settings' | 'playerLists' | 'mods';
+
+export type RestoreSelection = Record<RestorePart, boolean>;
 
 export interface WorldInfo {
   name: string;

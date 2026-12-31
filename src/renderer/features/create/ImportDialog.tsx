@@ -4,7 +4,7 @@ import { call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useCall } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
-import { attempt, closeDialog, say, selectServer } from '../../lib/store';
+import { attempt, closeDialog, say } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, Field, Input, Select } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
@@ -100,7 +100,6 @@ const ImportForm = (props: {
         maxMemoryMb,
         acceptEula,
       }),
-      id => selectServer(id, 'overview'),
     );
   };
 

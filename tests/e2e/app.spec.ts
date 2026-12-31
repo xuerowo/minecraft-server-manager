@@ -53,16 +53,27 @@ test('從零開始：建立、下指令、備份、還原、改設定、重開�
   const world = join(workspace.servers, '1.20.1-週末生存/world');
   await writeFile(join(world, '備份之後才有.txt'), '');
   await rm(join(world, 'level.dat'));
+  const names = join(workspace.servers, '1.20.1-週末生存/whitelist.json');
+  await writeFile(names, '[{"uuid":"069a79f4-44e9-4726-a5be-fca90e38aaf5","name":"Notch"}]');
+  await writeFile(
+    properties,
+    (await readFile(properties, 'utf8')).replace(/^motd=.*$/m, 'motd=after-backup'),
+  );
   await openTab(page, '世界與備份');
   const saved = page.getByRole('listitem').filter({ hasText: '第一天' });
   await saved.getByRole('button', { name: '還原' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: '還原' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('會換掉現有的世界「world」')).toBeVisible();
+  await expect(dialog.getByText('模組或外掛')).toBeHidden();
+  await dialog.getByRole('button', { name: '還原' }).click();
   await expect(page.getByText(/已還原到/)).toBeVisible({ timeout: 40_000 });
   await expect(page.getByText('還原前', { exact: true })).toBeVisible();
   const restored = await readdir(world);
   expect(restored).toContain('level.dat');
   expect(restored).not.toContain('備份之後才有.txt');
   expect(await readFile(properties, 'utf8')).toMatch(/^server-port=25751$/m);
+  expect(await readFile(properties, 'utf8')).toMatch(/^motd=after-backup$/m);
+  expect(await readFile(names, 'utf8')).toContain('Notch');
 
   await openTab(page, '設定');
   const name = page.getByRole('textbox', { name: '顯示名稱' });

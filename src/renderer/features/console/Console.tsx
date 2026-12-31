@@ -203,10 +203,11 @@ const Prompt = ({ server }: { server: ServerSummary }) => {
 
   const send = async (): Promise<void> => {
     const command = text.trim().replace(/^\//, '');
-    if (!command || !(await attempt(call('server.command', { id: server.id, command })))) return;
-    rememberCommand(server.id, command);
+    if (!command) return;
     edit('', false);
     setCursor(0);
+    rememberCommand(server.id, command);
+    await attempt(call('server.command', { id: server.id, command }));
   };
 
   const recall = (event: KeyboardEvent): void => {

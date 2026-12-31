@@ -14,10 +14,10 @@ import { toErrorInfo, type ErrorInfo } from '@shared/errors';
 import type { ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { formatMemory, useFormat } from '../../lib/format';
-import { useBusy, useCall, useNow, useStamp } from '../../lib/hooks';
+import { useBackupStamp, useBusy, useCall, useNow, useStamp } from '../../lib/hooks';
 import { useErrorText, useText } from '../../lib/i18n';
 import { attempt, openDialog, say, selectTab, useStore } from '../../lib/store';
-import { Button, Menu, type MenuEntry } from '../../ui/controls';
+import { Button, classes, Menu, type MenuEntry } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
 import { bestAddress } from '../connect/address';
 import { Chart } from './Chart';
@@ -76,9 +76,8 @@ const Panels = ({ server }: { server: ServerSummary }) => {
   const format = useFormat();
   const events = useStore(state => state.events[server.id]) ?? NO_ITEMS;
   const samples = useStore(state => state.samples[server.id]) ?? NO_ITEMS;
-  const stamp = useStamp(server.id);
   const metrics = useCall('server.metrics', { id: server.id }, server.state);
-  const backups = useCall('backups.list', { id: server.id }, stamp);
+  const backups = useCall('backups.list', { id: server.id }, useBackupStamp());
   const errorText = useErrorText();
   const recent = events
     .slice(-VISIBLE_EVENTS)
@@ -210,6 +209,7 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
   const failedBackup = latestFailure(events, 'backup');
 
   const at = `${state}${task?.kind ?? ''}`;
+  const startError = problem?.at === at ? problem.error : task ? undefined : failedStart;
 
   const start = (): Promise<void> =>
     run(async () => {
@@ -254,13 +254,8 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
 
   return (
     <main className={css.overview}>
-      {problem?.at === at ? (
-        <StartProblem server={server} error={problem.error} />
-      ) : failedStart && !task ? (
-        <StartProblem server={server} error={failedStart} />
-      ) : (
-        !task && <LastExitNotice server={server} />
-      )}
+      {startError && <StartProblem server={server} error={startError} />}
+      {!task && <LastExitNotice server={server} />}
       {failedBackup && !task && <BackupProblem error={failedBackup} />}
       {state === 'running' && network.data?.firewallBlocked && <FirewallNotice />}
       <header>
@@ -315,7 +310,7 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
             <button type="button" onClick={() => openDialog({ kind: 'connect', id })}>
               <Users size={17} />
               <span>{t('overview.invite')}</span>
-              <span className="num" style={{ color: 'var(--text)', fontWeight: 600 }}>
+              <span className={classes(css.host, 'num')} title={address}>
                 {address}
               </span>
             </button>

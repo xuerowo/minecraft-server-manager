@@ -289,7 +289,7 @@ test('Fabric 伺服器真的載入安裝的模組', { timeout: 240_000 }, async 
   await writeFile(join(context.serverDir, 'eula.txt'), 'eula=true\n');
   await writeFile(
     join(context.serverDir, 'server.properties'),
-    'server-port=25741\nlevel-type=minecraft\\:flat\nview-distance=3\nonline-mode=false\n',
+    'server-ip=127.0.0.1\nserver-port=25749\nlevel-type=minecraft\\:flat\nview-distance=3\nonline-mode=false\n',
   );
   const java = spawn('java', ['-Xmx2G', '-jar', 'server.jar', 'nogui'], {
     cwd: context.serverDir,

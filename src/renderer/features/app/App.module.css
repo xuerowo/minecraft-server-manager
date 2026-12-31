@@ -24,18 +24,11 @@
   background: rgb(var(--veil) / 0.88);
 }
 
-.solid .tabs {
-  right: auto;
-  left: calc(var(--sidebar) + 28px);
-  background: none;
-}
-
 .tabs button {
   height: 34px;
   padding: 0 14px;
   border-radius: 7px;
   color: var(--text-soft);
-  transition: background 140ms;
 }
 
 .tabs button:hover {

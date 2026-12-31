@@ -55,6 +55,7 @@ test('建立、啟動、執行中備份、還原，全程用真的伺服器', as
   await writeFile(join(server.worldDirectory, '後來多的檔案.txt'), 'x');
   await backups.restore(id, path, {
     world: true,
+    program: false,
     settings: false,
     playerLists: false,
     mods: false,

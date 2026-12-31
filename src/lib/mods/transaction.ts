@@ -129,14 +129,6 @@ export const recoverInterrupted = (context: ModsContext): Promise<void> => {
   return running;
 };
 
-export const recoverQuietly = async (context: ModsContext): Promise<void> => {
-  try {
-    await recoverInterrupted(context);
-  } catch (error) {
-    console.error('mods recovery postponed', error);
-  }
-};
-
 export const exclusively = async <T>(context: ModsContext, work: () => Promise<T>): Promise<T> => {
   const key = resolve(context.serverDir);
   await recoverInterrupted(context);

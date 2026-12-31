@@ -8,12 +8,12 @@ import {
 } from '@shared/properties';
 import type { PropertyValues, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
-import { useBusy, useCall, useDraft } from '../../lib/hooks';
+import { useBusy, useDraft, type Loaded } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
-import { attempt, say } from '../../lib/store';
+import { attempt, draftOf, say } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, classes, IconButton, Input, Select, Switch } from '../../ui/controls';
-import { Empty, Failed, Loading } from '../../ui/states';
+import { Empty, Failed } from '../../ui/states';
 import css from './Settings.module.css';
 
 const NO_CHANGES: Record<string, string> = {};
@@ -142,7 +142,9 @@ const GameForm = (props: {
       if (!(await attempt(call('server.set-properties', { id: server.id, changes })))) return;
       say(t(server.state === 'stopped' ? 'settings.saved' : 'settings.savedLater'));
       await onSaved();
-      setDraft(undefined);
+      const now = Object.entries((draftOf(server.id, 'game') as typeof draft) ?? {});
+      const later = now.filter(([key, value]) => changes[key] !== value);
+      setDraft(later.length > 0 ? Object.fromEntries(later) : undefined);
     });
 
   return (
@@ -214,22 +216,22 @@ const GameForm = (props: {
   );
 };
 
-export const GameSettings = ({ server }: { server: ServerSummary }) => {
+export const GameSettings = ({
+  server,
+  properties: { data, error, reload },
+}: {
+  server: ServerSummary;
+  properties: Loaded<PropertyValues>;
+}) => {
   const t = useText();
-  const { data, error, reload } = useCall('server.properties', { id: server.id }, server.version);
   return (
     <section className={page.section}>
       <div className={page.head}>
         <h2>{t('settings.game')}</h2>
         <p>{t('settings.gameHint')}</p>
       </div>
-      {error && !data ? (
-        <Failed error={error} onRetry={() => void reload()} />
-      ) : data ? (
-        <GameForm server={server} data={data} onSaved={reload} />
-      ) : (
-        <Loading />
-      )}
+      {error && <Failed error={error} onRetry={() => void reload()} />}
+      {data && <GameForm server={server} data={data} onSaved={reload} />}
     </section>
   );
 };

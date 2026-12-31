@@ -59,7 +59,7 @@ const isolate = (app: ElectronApplication, servers: string): Promise<void> =>
       const original = handlers.get(channel);
       if (!original) throw new Error('call handler is missing');
       handlers.set(channel, (event, name, input) => {
-        if (name === 'server.start') {
+        if (name === 'server.start' || name === 'server.restart') {
           const file = path.join(folder, (input as { id: string }).id, 'server.properties');
           const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
           const kept = text.split(/\r?\n/).filter(line => line && !line.startsWith('server-ip='));
@@ -71,7 +71,10 @@ const isolate = (app: ElectronApplication, servers: string): Promise<void> =>
     { channel: CALL_CHANNEL, folder: servers },
   );
 
-const open = async ({ executable, root, servers }: Workspace): Promise<Opened> => {
+const open = async (
+  { executable, root, servers }: Workspace,
+  onStart: (app: ElectronApplication) => void,
+): Promise<Opened> => {
   const app = await _electron.launch({
     ...(executable ? { executablePath: resolve(executable) } : {}),
     args: [
@@ -84,6 +87,7 @@ const open = async ({ executable, root, servers }: Workspace): Promise<Opened> =
       `--user-data-dir=${join(root, 'data')}`,
     ],
   });
+  onStart(app);
   const page = await app.firstWindow();
   await isolate(app, servers);
   await page.waitForSelector('nav');
@@ -108,18 +112,18 @@ export const test = base.extend<LaunchOptions & { workspace: Workspace; launch: 
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   },
   launch: async ({ workspace }, use) => {
-    const running = new Set<Opened>();
-    await use(async () => {
-      const opened = await open(workspace);
-      running.add(opened);
-      opened.app.once('close', () => running.delete(opened));
-      return opened;
-    });
-    for (const opened of running) await quit(opened).catch(() => void opened.app.process().kill());
+    const running = new Set<ElectronApplication>();
+    await use(() =>
+      open(workspace, app => {
+        running.add(app);
+        app.once('close', () => running.delete(app));
+      }),
+    );
+    for (const app of running) await quit({ app }).catch(() => void app.process().kill());
   },
 });
 
-export const quit = async ({ app }: Opened): Promise<void> => {
+export const quit = async ({ app }: Pick<Opened, 'app'>): Promise<void> => {
   const closed = app.waitForEvent('close', { timeout: 60_000 });
   await app.evaluate(({ app: electron }) => electron.quit()).catch(() => undefined);
   await closed;

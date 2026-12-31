@@ -48,7 +48,13 @@ const UpgradeForm = ({
         choice={choice}
         hint={worldIsNewer ? t('upgrade.worldNeeds', { version: worldVersion }) : undefined}
       />
-      {hasMods(server) && <p className={page.warn}>{t('upgrade.modsWarning')}</p>}
+      {hasMods(server) && (
+        <p className={page.warn}>
+          {t('upgrade.modsWarning', {
+            tab: t(server.kind === 'paper' ? 'tab.plugins' : 'tab.mods'),
+          })}
+        </p>
+      )}
       <Button tone="primary" large disabled={!version || unchanged} onClick={() => void submit()}>
         {!version
           ? t(choice.loading ? 'common.loading' : 'create.noVersion')
