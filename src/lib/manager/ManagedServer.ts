@@ -85,6 +85,7 @@ export class ManagedServer extends EventEmitter<Events> {
   private memoryLimit = 0;
   private lastTick: number | undefined;
   private readonly queries = new Set<Query>();
+  private killOrphan: (() => void) | null = null;
   private exitWaiters: (() => void)[] = [];
   watched = false;
 
@@ -192,6 +193,7 @@ export class ManagedServer extends EventEmitter<Events> {
         if (this.state !== 'starting') return;
         this.state = 'running';
         this.readyAt = line.at;
+        this.facts = { ...this.facts, hasWorld: true };
         this.emptySince = line.at;
         this.record('ready', {
           seconds: Math.round((line.at - (this.startedAt ?? line.at)) / 1000),
@@ -267,9 +269,29 @@ export class ManagedServer extends EventEmitter<Events> {
     return this.exited();
   }
 
+  awaitOrphan(kill: () => void): void {
+    this.killOrphan = kill;
+    this.enterStopping();
+  }
+
+  settleOrphan(): void {
+    this.killOrphan = null;
+    if (this.slowStopTimer) clearInterval(this.slowStopTimer);
+    this.slowStopTimer = null;
+    this.state = 'stopped';
+    this.emit('change');
+    this.releaseWaiters();
+  }
+
+  private releaseWaiters(): void {
+    this.exitWaiters.forEach(resolve => resolve());
+    this.exitWaiters = [];
+  }
+
   kill(): Promise<void> {
     if (this.state === 'stopped') return Promise.resolve();
-    this.active().kill();
+    if (this.killOrphan) this.killOrphan();
+    else this.active().kill();
     return this.exited();
   }
 
@@ -309,8 +331,7 @@ export class ManagedServer extends EventEmitter<Events> {
     });
     this.emit('change');
     this.emit('exit', exit);
-    this.exitWaiters.forEach(resolve => resolve());
-    this.exitWaiters = [];
+    this.releaseWaiters();
   }
 
   private async explain(info: ExitInfo, reachedReady: boolean): Promise<Diagnosis> {

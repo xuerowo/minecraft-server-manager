@@ -58,6 +58,13 @@ export const LastExitNotice = ({ server }: { server: ServerSummary }) => {
       />
     );
   }
+  if (lastExit.outcome === 'interrupted') {
+    return (
+      <Notice title={t('overview.interrupted')} body={<p>{t('overview.interruptedBody')}</p>}>
+        <Button onClick={() => selectTab('worlds')}>{t('overview.manageBackups')}</Button>
+      </Notice>
+    );
+  }
   if (lastExit.outcome !== 'crashed' || !lastExit.diagnosis) return null;
   const { cause, params, excerpt } = lastExit.diagnosis;
   return (

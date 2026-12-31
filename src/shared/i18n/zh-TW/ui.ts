@@ -115,6 +115,9 @@ export const ui = {
     openSettings: '打開設定',
     openConsole: '打開控制台',
     showExcerpt: '看相關訊息',
+    interrupted: '伺服器上次突然中斷',
+    interruptedBody:
+      '可能是電腦斷電，或程式被強制結束，所以沒來得及存檔。世界可能少了最後幾分鐘的進度；如果進去後發現不對，可以從備份還原。',
     managerLost: '據點上次沒有正常關閉',
     managerLostBody: '伺服器在 {time} 自動存檔並停止，世界沒有遺失。',
     restartsExhausted: '10 分鐘內已經自動重新啟動 3 次，所以先停下來等你處理。',

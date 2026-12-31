@@ -16,6 +16,8 @@ export default defineConfig({
           name: 'integration',
           include: ['tests/integration/**/*.test.ts'],
           testTimeout: 60_000,
+          maxWorkers: 5,
+          sequence: { groupOrder: 1 },
         },
       },
     ],

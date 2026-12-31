@@ -1,0 +1,31 @@
+appId: io.github.xuerowo.worldstead
+productName: Worldstead
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/{main,preload,renderer}/**
+  - resources/icon.ico
+  - package.json
+  - '!node_modules/koffi/{doc,vendor}/**'
+  - '!node_modules/@koromix/**/*.lib'
+  - '!**/*.{md,map,d.ts,d.cts,d.mts}'
+electronLanguages: [zh-TW, zh-CN, en-US]
+win:
+  icon: resources/icon.ico
+  target:
+    - target: nsis
+      arch: x64
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerLanguages: [zh_TW, zh_CN, en_US]
+  artifactName: Worldstead-Setup-${version}.${ext}
+  shortcutName: 據點 Worldstead
+  uninstallDisplayName: 據點 Worldstead
+  include: resources/installer.nsh
+publish:
+  provider: github
+  owner: xuerowo
+  repo: minecraft-server-manager

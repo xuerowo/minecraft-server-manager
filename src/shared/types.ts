@@ -38,7 +38,7 @@ export type DiagnosisCause =
 
 export interface LastExit {
   at: number;
-  outcome: 'clean' | 'crashed' | 'forced' | 'manager-lost';
+  outcome: 'clean' | 'crashed' | 'forced' | 'manager-lost' | 'interrupted';
   diagnosis?: Diagnosis;
   restartsExhausted?: boolean;
 }

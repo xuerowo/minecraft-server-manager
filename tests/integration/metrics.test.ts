@@ -1,7 +1,8 @@
 import { spawn } from 'node:child_process';
 import { availableParallelism } from 'node:os';
 import { expect, onTestFinished, test } from 'vitest';
-import { readProcessUsage, UsageMeter } from '@lib/metrics';
+import { UsageMeter } from '@lib/metrics';
+import { readProcess } from '@lib/processes';
 
 test('讀到的是該程序自己的記憶體與 CPU', async () => {
   const child = spawn(process.execPath, [
@@ -21,5 +22,5 @@ test('讀到的是該程序自己的記憶體與 CPU', async () => {
 });
 
 test('程序不存在時回傳 null', () => {
-  expect(readProcessUsage(4_000_000_000)).toBeNull();
+  expect(readProcess(4_000_000_000)).toBeNull();
 });

@@ -117,6 +117,9 @@ export const ui: Pick<Messages, UiSection> = {
     openSettings: '打开设置',
     openConsole: '打开控制台',
     showExcerpt: '看相关消息',
+    interrupted: '服务器上次突然中断',
+    interruptedBody:
+      '可能是电脑断电，或程序被强制结束，所以没来得及保存。存档可能少了最后几分钟的进度；如果进去后发现不对，可以从备份恢复。',
     managerLost: '据点上次没有正常关闭',
     managerLostBody: '服务器在 {time} 自动存档并停止，世界没有丢失。',
     restartsExhausted: '10 分钟内已经自动重启 3 次，所以先停下来等你处理。',

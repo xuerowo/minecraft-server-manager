@@ -130,6 +130,9 @@ export const ui: Pick<Messages, UiSection> = {
     openSettings: 'Open settings',
     openConsole: 'Open console',
     showExcerpt: 'Show related messages',
+    interrupted: 'The server was cut off last time',
+    interruptedBody:
+      'The PC may have lost power, or the program was force-closed, so there was no time to save. The world may be missing the last few minutes. If something looks wrong, restore a backup.',
     managerLost: "Worldstead didn't close normally last time",
     managerLostBody: 'The server saved and stopped by itself {time}. Your world is safe.',
     restartsExhausted:

@@ -7,7 +7,8 @@ import { resolveServer } from '@lib/catalog';
 import { readTextIfExists, writeFileAtomic } from '@lib/files';
 import { downloadFile } from '@lib/http';
 import { ServerProcess } from '@lib/serverProcess';
-import { isProcessAlive, readSession } from '@lib/session';
+import { isStillRunning } from '@lib/processes';
+import { readSession } from '@lib/session';
 import { buildGuard } from '../helpers/guard';
 import { temporaryDirectory } from '../helpers/temp';
 
@@ -31,56 +32,46 @@ const prepare = async (port: number): Promise<string> => {
 
 const args = ['-Xms512M', '-Xmx1G', '-jar', 'server.jar', 'nogui'];
 
-test.concurrent(
-  '正常啟動、下指令、存檔停止',
-  async () => {
-    const directory = await prepare(25711);
-    const server = new ServerProcess({ directory, java: 'java', args, guard });
-    const lines: string[] = [];
-    server.on('line', line => lines.push(line));
-    await expect
-      .poll(() => lines.some(line => /Done \(/.test(line)), { timeout: 50_000 })
-      .toBe(true);
-    server.write('say 你好');
-    await expect.poll(() => lines.some(line => line.includes('[Server] 你好'))).toBe(true);
-    const exit = once(server, 'exit');
-    server.write('stop');
-    expect(await exit).toEqual([{ code: 0, forced: false }]);
-    expect(lines.some(line => line.includes('Saving worlds'))).toBe(true);
-  },
-  90_000,
-);
+test('正常啟動、下指令、存檔停止', async () => {
+  const directory = await prepare(25711);
+  const server = new ServerProcess({ directory, java: 'java', args, guard });
+  const lines: string[] = [];
+  server.on('line', line => lines.push(line));
+  await expect.poll(() => lines.some(line => /Done \(/.test(line)), { timeout: 50_000 }).toBe(true);
+  server.write('say 你好');
+  await expect.poll(() => lines.some(line => line.includes('[Server] 你好'))).toBe(true);
+  const exit = once(server, 'exit');
+  server.write('stop');
+  expect(await exit).toEqual([{ code: 0, forced: false }]);
+  expect(lines.some(line => line.includes('Saving worlds'))).toBe(true);
+}, 90_000);
 
-test.concurrent(
-  '管理程式被強制結束時，伺服器自己存檔停止',
-  async () => {
-    const directory = await prepare(25712);
-    const manager = spawn(process.execPath, [
-      join(guard.directory, 'manager.js'),
-      JSON.stringify({ directory, java: 'java', args, guard }),
-    ]);
-    let output = '';
-    manager.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
-    await expect.poll(() => /Done \(/.test(output), { timeout: 50_000 }).toBe(true);
-    const running = await readSession(directory);
-    expect(isProcessAlive(running!.javaPid!)).toBe(true);
+test('管理程式被強制結束時，伺服器自己存檔停止', async () => {
+  const directory = await prepare(25712);
+  const manager = spawn(process.execPath, [
+    join(guard.directory, 'manager.js'),
+    JSON.stringify({ directory, java: 'java', args, guard }),
+  ]);
+  let output = '';
+  manager.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
+  await expect.poll(() => /Done \(/.test(output), { timeout: 50_000 }).toBe(true);
+  const running = await readSession(directory);
+  expect(isStillRunning(running!.javaPid, running!.startedAt)).toBe(true);
 
-    spawn('taskkill', ['/F', '/PID', String(manager.pid)]);
-    await expect
-      .poll(async () => (await readSession(directory))?.endedAt, { timeout: 40_000 })
-      .toBeTypeOf('number');
-    expect(await readSession(directory)).toMatchObject({
-      managerLost: true,
-      forced: false,
-      exitCode: 0,
-    });
-    expect(isProcessAlive(running!.javaPid!)).toBe(false);
-    expect(await readFile(join(directory, 'logs/latest.log'), 'utf8')).toMatch(
-      /Stopping server[\s\S]*Saving worlds/,
-    );
-  },
-  120_000,
-);
+  spawn('taskkill', ['/F', '/PID', String(manager.pid)]);
+  await expect
+    .poll(async () => (await readSession(directory))?.endedAt, { timeout: 40_000 })
+    .toBeTypeOf('number');
+  expect(await readSession(directory)).toMatchObject({
+    managerLost: true,
+    forced: false,
+    exitCode: 0,
+  });
+  expect(isStillRunning(running!.javaPid, running!.startedAt)).toBe(false);
+  expect(await readFile(join(directory, 'logs/latest.log'), 'utf8')).toMatch(
+    /Stopping server[\s\S]*Saving worlds/,
+  );
+}, 120_000);
 
 test('Java 路徑錯誤時回報失敗而不是沒有反應', async () => {
   const directory = await temporaryDirectory();

@@ -12,12 +12,3 @@ export const readSession = async (serverDir: string): Promise<SessionRecord | nu
 
 export const clearSession = (serverDir: string): Promise<void> =>
   removeTree(sessionFile(serverDir));
-
-export const isProcessAlive = (pid: number): boolean => {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'EPERM';
-  }
-};

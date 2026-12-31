@@ -13,10 +13,10 @@ import type { GuardLauncher } from '@lib/serverProcess';
 import type { CreatableKind } from '@shared/types';
 import { temporaryDirectory } from './temp';
 
-export const openWorkspace = async (guard: GuardLauncher) => {
-  const root = await temporaryDirectory();
+export const openWorkspace = async (guard: GuardLauncher, existing?: string) => {
+  const root = existing ?? (await temporaryDirectory());
   const bin = join(root, 'trash');
-  await mkdir(bin);
+  await mkdir(bin, { recursive: true });
   const trash = (path: string): Promise<void> => rename(path, join(bin, basename(path)));
   const servers = join(root, 'servers');
   const manager = new ServerManager(servers, {

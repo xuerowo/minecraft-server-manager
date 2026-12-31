@@ -1,67 +1,55 @@
-# Minecraft 伺服器管理工具 (Minecraft Server Manager)
+# 據點 Worldstead
 
-一個基於 Electron 的 Minecraft 伺服器管理工具，提供直觀的圖形介面來管理您的 Minecraft 伺服器。包含伺服器控制台、設定編輯、地圖管理、玩家管理等豐富功能。
+在自己的 Windows 電腦上開 Minecraft Java 版伺服器，和朋友一起玩。每台伺服器用自己世界的俯視圖當封面，點進去就能管理控制台、玩家、世界、備份和模組。
 
-## 🚀 主要功能
+這不是 Minecraft 官方產品，未經 Mojang 或 Microsoft 核准，也與兩者無關。
 
-- **伺服器儀表板**：一目了然地查看所有伺服器的運行狀態、版本、端口及線上人數。
-- **即時控制台**：即時查看伺服器日誌並發送指令，支援指令自動完成功能。
-- **伺服器創建器**：輕鬆創建不同類型（如 Vanilla, Spigot, Paper 等）和版本的 Minecraft 伺服器。需先安裝該版本要求的 Java（26.x 需 Java 25 以上）；Spigot 與 Forge 只下載安裝器，須依資料夾內的說明手動安裝。
-- **啟動參數**：從介面啟動時，會套用伺服器資料夾內 `start.bat`（macOS／Linux 為 `start.sh`）的記憶體與 Java 參數，要調整就改該檔。檔案不存在、無法解析或使用變數時改用 1G～2G，並在控制台提示。
-- **配置編輯器**：視覺化編輯 `server.properties`，無需手動修改文字檔。
-- **地圖管理**：支援地圖備份、還原、重命名及替換世界地圖，自動處理 level.dat 檔案。
-- **玩家管理**：輕鬆管理 OP 權限、白名單及封禁列表。
-- **多語言支援**：提供繁體中文、簡體中文及英文介面。
+## 功能
 
-## 💻 如何開啟應用程式
+- **一鍵開服**：原版、Paper、Fabric。需要的 Java 會自動下載到程式自己的資料夾，不影響電腦上原有的 Java。
+- **地圖直接變伺服器**：把地圖壓縮檔或資料夾拖進視窗，會自動選好對應的版本。
+- **備份**：每次停止後、有人在玩時每小時，以及還原、換版本、換地圖前都會自動備份。備份會重新打開檢查，壞掉的不會當成成功。
+- **換版本**：先備份，再用複本試跑新版本；試跑失敗就保持原樣。
+- **讓朋友連進來**：列出可用的位址，檢查外面連不連得到並說明卡在哪裡，可自動開啟路由器連接埠，也有 playit.gg 的步驟。
+- **模組與外掛**：從 Modrinth 搜尋安裝，自動補上必要的相依項目，標出朋友也要裝的模組。
+- **看得懂的錯誤**：伺服器開不起來或中途結束時，用一般人看得懂的話說明原因和下一步。
+- 繁體中文、簡體中文、英文。
 
-### Windows 用戶 (快速啟動)
-如果您已經安裝了 [Node.js](https://nodejs.org/)，請依序執行以下檔案：
-1. **`start-dev.bat`**：啟動開發伺服器（請保持視窗開啟）。
-2. **`run-electron.bat`**：開啟應用程式主視窗。
+## 安裝
 
-### 開發者啟動方式
-1. **安裝依賴** (僅第一次需要)：
-   ```bash
-   npm install
-   ```
+需要 64 位元的 Windows 10 或 11。
 
-2. **啟動開發模式**：
-   ```bash
-   npm run dev
-   ```
-   *這將啟動 Vite 開發伺服器。*
+1. 到 [Releases](https://github.com/xuerowo/minecraft-server-manager/releases) 下載 `Worldstead-Setup-版本.exe` 並執行。
+2. 安裝檔沒有購買數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認檔案是從上面的網址下載後，按「其他資訊」→「仍要執行」。
 
-3. **啟動 Electron**：
-   在新終端機執行：
-   ```bash
-   npm run electron:dev
-   ```
+## 使用
 
-## 🛠️ 技術堆疊
+1. 按「新增伺服器」，選版本並同意 Minecraft EULA，程式會準備好檔案並啟動。
+2. 第一次啟動時，Windows 會問要不要讓 Java 使用網路，請按「允許」，否則朋友連不進來。
+3. 按「讓朋友連進來」複製位址給朋友。開放給外面的人之前，建議先開啟白名單。
 
-- **核心框架**：[Electron](https://www.electronjs.org/)
-- **前端框架**：[React](https://reactjs.org/) + [TypeScript](https://www.typescriptlang.org/)
-- **建構工具**：[Vite](https://vitejs.dev/)
-- **UI 組件庫**：[Ant Design (antd)](https://ant.design/)
-- **樣式管理**：[TailwindCSS](https://tailwindcss.com/)
-- **狀態管理**：[Zustand](https://github.com/pmndrs/zustand)
+已經有伺服器時，在程式設定把「伺服器資料夾」指到放伺服器的地方，裡面每個資料夾會顯示成一台伺服器。
 
-## 📦 構建發行版 (打包成 .exe)
+- 關閉視窗後，伺服器會留在背景繼續執行。要全部停止，在右下角圖示按右鍵選「全部存檔並結束」。
+- 記憶體和 Java 設定存在各伺服器的 `start.bat`，直接雙擊它也能用同樣的設定開服。
+- 備份預設放在伺服器資料夾旁邊的 `backups`，可以改到別的硬碟。
+- Spigot、Forge、NeoForge 伺服器可以放進伺服器資料夾管理，但程式不提供新建。
 
-如果您想將程式打包成獨立的安裝檔，請執行：
-```bash
-npm run electron:dist
+## 開發
+
+需要 Node.js 22.12 以上，只支援在 Windows 上開發。
+
+```powershell
+npm install
+npm run dev
 ```
-構建完成後的安裝檔將會存放在 `release/` 目錄中。
 
-## 📂 專案結構
+| 指令               | 作用                                                                |
+| ------------------ | ------------------------------------------------------------------- |
+| `npm run check`    | 型別、lint、單元測試，以及會下載並啟動真伺服器的整合測試            |
+| `npm run test:e2e` | 建構後操作真正的程式視窗（視窗在螢幕外，不搶焦點）                  |
+| `npm run dist`     | 產生安裝檔到 `release/`，並用打包後的程式再跑一次介面測試；不會發布 |
 
-- `src/main`: Electron 主進程代碼（系統操作、文件管理、伺服器進程控制）。
-- `src/renderer`: React 渲染進程代碼（UI 介面、狀態管理）。
-- `src/preload`: 預載腳本，作為主進程與渲染進程的橋樑。
-- `src/shared`: 共享的類型定義、國際化配置（i18n）及常量。
+## 授權
 
-## 📄 許可證 (License)
-
-本專案採用 [MIT License](LICENSE) 進行授權。
+[MIT](LICENSE)

@@ -26,7 +26,8 @@ import {
 import { recoverInterrupted } from '../mods';
 import { isPortFree, suggestPort } from '../ports';
 import type { GuardLauncher } from '../serverProcess';
-import { clearSession, isProcessAlive, readSession } from '../session';
+import { endProcessTree, isStillRunning } from '../processes';
+import { clearSession, readSession } from '../session';
 import { recoverInterruptedSwap } from '../swap';
 import { atLeast, compareVersions, isReleaseId, recommendedJava } from '../version';
 import { readLevel, type LevelInfo } from '../world/level';
@@ -232,7 +233,7 @@ export class ServerManager extends EventEmitter<Events> {
     await this.recoverMods(directory, facts);
     const server = new ManagedServer(id, directory, await MetaStore.load(directory), facts);
     if (server.meta.data.lastPlayed === undefined && facts.hasWorld) {
-      const level = await readLevel(server.worldDirectory);
+      const level = await readLevel(server.worldDirectory).catch(() => null);
       if (level?.lastPlayed) await server.meta.update({ lastPlayed: level.lastPlayed });
     }
     await this.dependencies.prepare?.(server);
@@ -269,23 +270,29 @@ export class ServerManager extends EventEmitter<Events> {
       const interrupted = final.managerLost || final.endedAt === null;
       if (interrupted) {
         await server.meta.update({
-          lastExit: { at: final.endedAt ?? Date.now(), outcome: 'manager-lost' },
+          lastExit:
+            final.endedAt === null || final.forced
+              ? { at: final.startedAt, outcome: 'interrupted' }
+              : { at: final.endedAt, outcome: 'manager-lost' },
         });
       }
       await clearSession(server.directory);
       await server.refreshFacts();
     };
     const alive = (): boolean =>
-      [session.guardPid, session.javaPid].some(pid => pid !== null && isProcessAlive(pid));
+      [session.guardPid, session.javaPid].some(pid => isStillRunning(pid, session.startedAt));
     if (session.endedAt !== null || !alive()) return conclude();
 
-    server.state = 'stopping';
+    server.awaitOrphan(() => {
+      const { javaPid, startedAt } = session;
+      if (javaPid && isStillRunning(javaPid, startedAt)) endProcessTree(javaPid);
+    });
     const timer = setInterval(() => {
       void readSession(server.directory).then(async current => {
         if (current?.endedAt === null && alive()) return;
         clearInterval(timer);
-        server.state = 'stopped';
         await conclude();
+        server.settleOrphan();
       });
     }, ORPHAN_POLL_MS);
   }
