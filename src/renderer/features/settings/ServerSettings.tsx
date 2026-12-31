@@ -159,7 +159,7 @@ const LaunchForm = ({
         )}
       </Field>
       {dirty && (
-        <div className={page.inline} style={{ justifyContent: 'flex-start' }}>
+        <div className={css.actions}>
           <Button tone="quiet" onClick={() => setDraft(info.settings)}>
             {t('common.discard')}
           </Button>

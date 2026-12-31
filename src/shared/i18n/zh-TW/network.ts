@@ -90,6 +90,11 @@ export const network = {
       accept: '同意並開啟',
     },
   },
+  blocked: {
+    title: 'Windows 擋住了朋友的連線',
+    body: '如果 Windows 正在問要不要讓 Java 連線，按「允許」。沒看到的話，打開防火牆設定，按「變更設定」，把 Java 的「私人」和「公用」都打勾。',
+    action: '打開防火牆設定',
+  },
   reminder: {
     whitelist: '白名單沒有開啟，知道位址的人都能加入。建議先把朋友加進白名單再開啟。',
     offlineMode:

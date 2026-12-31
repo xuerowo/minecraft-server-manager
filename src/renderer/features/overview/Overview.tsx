@@ -21,9 +21,10 @@ import { Button, Menu, type MenuEntry } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
 import { Chart } from './Chart';
 import { eventText } from './eventText';
-import { LastExitNotice, StartProblem, TaskPanel } from './Notices';
+import { FirewallNotice, LastExitNotice, StartProblem, TaskPanel } from './Notices';
 import css from './Overview.module.css';
 
+const LONG_NAME = 12;
 const VISIBLE_EVENTS = 4;
 const SMOOTH_TICK_MS = 50;
 const NO_ITEMS: never[] = [];
@@ -249,8 +250,11 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
       ) : (
         !task && <LastExitNotice server={server} />
       )}
+      {state === 'running' && network.data?.firewallBlocked && <FirewallNotice />}
       <header>
-        <h1 className={css.title}>{server.name}</h1>
+        <h1 className={css.title} data-long={server.name.length > LONG_NAME}>
+          {server.name}
+        </h1>
         <StatusLine server={server} />
       </header>
       {task ? (

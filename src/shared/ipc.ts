@@ -40,7 +40,8 @@ interface ById {
   id: string;
 }
 
-export type LinkTarget = 'playit-download' | 'playit-tunnels' | 'eula' | 'releases' | 'log-folder';
+export type LinkTarget =
+  'playit-download' | 'playit-tunnels' | 'eula' | 'releases' | 'log-folder' | 'firewall';
 
 export interface Commands {
   'app.status': Command<null, AppStatus>;

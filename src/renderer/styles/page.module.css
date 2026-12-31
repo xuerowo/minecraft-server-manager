@@ -105,6 +105,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 14px;
+  max-width: 1080px;
   margin-bottom: 16px;
   padding: 11px 14px;
   border-radius: 10px;
@@ -126,6 +127,7 @@
 
 .pair {
   display: grid;
+  align-items: start;
   grid-template-columns: 1fr 1fr;
   gap: 14px;
 }

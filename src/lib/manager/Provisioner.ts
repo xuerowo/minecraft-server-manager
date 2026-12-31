@@ -70,6 +70,8 @@ const worldProperties = ({ level }: WorldCandidate): Record<string, string> => (
   ...(level.hardcore ? { hardcore: 'true' } : {}),
 });
 
+const plainName = (text: string): string => text.replace(/§./g, '').replace(/\s+/g, ' ').trim();
+
 export class Provisioner {
   private readonly imports = new Map<string, PendingImport>();
 
@@ -91,10 +93,11 @@ export class Provisioner {
     this.imports.set(token, { source, candidates });
     const [first] = candidates;
     if (!first) throw new AppError('archive-no-world');
+    const worldName = plainName(first.level.levelName ?? '') || first.label;
     return {
       token,
-      suggestedName: first.label,
-      worldName: first.level.levelName ?? first.label,
+      suggestedName: /^world\d*$/i.test(first.label) ? worldName : first.label,
+      worldName,
       size: first.size,
       hasDatapacks: first.hasDatapacks,
       hasResourcePack: first.hasResourcePack,

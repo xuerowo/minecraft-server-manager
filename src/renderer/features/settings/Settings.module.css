@@ -1,14 +1,36 @@
 .form {
-  display: grid;
-  gap: 18px;
-  max-width: 640px;
+  border-top: 1px solid var(--line);
 }
 
+.form > div:not(.actions),
 .toggleRow {
-  display: flex;
-  gap: 20px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: 2px 24px;
   align-items: center;
-  justify-content: space-between;
+  min-height: 60px;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.form > div:not(.toggleRow, .actions) > :nth-child(2) {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+}
+
+.form > div:not(.toggleRow, .actions) > :nth-child(3) {
+  align-self: start;
+}
+
+.toggleRow > :last-child {
+  justify-self: end;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  padding-top: 14px;
 }
 
 .toggleRow p {
@@ -28,7 +50,7 @@
 
 .property {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 260px;
+  grid-template-columns: minmax(0, 1fr) 320px;
   gap: 6px 24px;
   align-items: center;
   padding: 11px 4px;

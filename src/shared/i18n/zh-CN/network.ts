@@ -92,6 +92,11 @@ export const network: Messages['network'] = {
       accept: '同意并开放',
     },
   },
+  blocked: {
+    title: 'Windows 挡住了朋友的连接',
+    body: '如果 Windows 正在问要不要让 Java 联网，按“允许”。没看到的话，打开防火墙设置，按“更改设置”，把 Java 的“专用”和“公用”都打勾。',
+    action: '打开防火墙设置',
+  },
   reminder: {
     whitelist: '白名单没有打开，知道地址的人都能加入。建议先把朋友加进白名单再开放。',
     offlineMode:

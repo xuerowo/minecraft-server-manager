@@ -112,7 +112,7 @@ const PlanDialog = (props: {
           ))}
           {plan.blockers.map(blocker => (
             <li key={blocker.title} className={page.bad}>
-              {blocker.title}：
+              <b>{blocker.title}</b>{' '}
               {t(
                 `mods.blocker.${blocker.with && blocker.reason === 'no-version' ? 'no-version-dependency' : blocker.reason}`,
                 { with: blocker.with ?? '' },

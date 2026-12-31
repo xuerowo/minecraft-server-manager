@@ -4,11 +4,13 @@ import { basename, join } from 'node:path';
 import { onTestFinished } from 'vitest';
 import { JavaStore } from '@lib/java';
 import { BackupService } from '@lib/manager/BackupService';
+import { ModsService } from '@lib/manager/ModsService';
 import { Provisioner } from '@lib/manager/Provisioner';
 import { ServerManager } from '@lib/manager/ServerManager';
 import { WorldService } from '@lib/manager/WorldService';
 import { updateProperties } from '@lib/propertiesFile';
 import type { GuardLauncher } from '@lib/serverProcess';
+import type { CreatableKind } from '@shared/types';
 import { temporaryDirectory } from './temp';
 
 export const openWorkspace = async (guard: GuardLauncher) => {
@@ -31,10 +33,15 @@ export const openWorkspace = async (guard: GuardLauncher) => {
     backups.dispose();
   }, 60_000);
 
-  const create = async (name: string, version: string, port: number): Promise<string> => {
+  const create = async (
+    name: string,
+    version: string,
+    port: number,
+    kind: CreatableKind = 'vanilla',
+  ): Promise<string> => {
     const id = await provisioner.create({
       name,
-      kind: 'vanilla',
+      kind,
       version,
       port,
       maxMemoryMb: 1024,
@@ -48,5 +55,6 @@ export const openWorkspace = async (guard: GuardLauncher) => {
     });
     return id;
   };
-  return { root, bin, servers, manager, backups, provisioner, worlds, create };
+  const mods = new ModsService(manager, backups, trash);
+  return { root, bin, servers, manager, backups, provisioner, worlds, mods, create };
 };

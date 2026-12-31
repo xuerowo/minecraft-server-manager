@@ -5,12 +5,14 @@ import {
   closeAllPorts,
   closePort,
   detectTunnel,
+  isBlockedByFirewall,
   listAddresses,
   onMappingChange,
   openPort,
   parseJoinAddress,
   queryJoinAddress,
 } from '../network';
+import { readProperties } from '../propertiesFile';
 import type { ManagedServer } from './ManagedServer';
 import type { ServerManager } from './ServerManager';
 
@@ -19,7 +21,11 @@ interface Connection {
   mapping: PortMappingState;
   reachability?: Reachability;
   changedAt: number;
+  firewallBlocked: boolean;
 }
+
+const FIREWALL_RECHECK_MS = 10_000;
+const LOCAL_ONLY = /^(127\.|localhost$|::1$)/;
 
 export class NetworkService extends EventEmitter<{ changed: [string] }> {
   private readonly connections = new Map<string, Connection>();
@@ -58,8 +64,24 @@ export class NetworkService extends EventEmitter<{ changed: [string] }> {
       port: server.facts.port,
       mapping: 'off',
       changedAt: Date.now(),
+      firewallBlocked: false,
     });
+    void this.watchFirewall(server);
     if (server.meta.options.openPort) await this.open(server);
+  }
+
+  private async watchFirewall(server: ManagedServer): Promise<void> {
+    const connection = this.connections.get(server.id);
+    const properties = await readProperties(server.directory);
+    if (!connection || LOCAL_ONLY.test(properties.get('server-ip') ?? '')) return;
+    const { port } = connection;
+    while (this.connections.has(server.id)) {
+      const firewallBlocked = await isBlockedByFirewall(port).catch(() => false);
+      if (this.connections.get(server.id)?.firewallBlocked !== firewallBlocked)
+        this.update(server.id, { firewallBlocked });
+      if (!firewallBlocked) return;
+      await new Promise(resolve => setTimeout(resolve, FIREWALL_RECHECK_MS).unref());
+    }
   }
 
   private async open(server: ManagedServer): Promise<void> {
@@ -96,6 +118,7 @@ export class NetworkService extends EventEmitter<{ changed: [string] }> {
           ]
         : addresses,
       mapping: connection?.mapping ?? 'off',
+      firewallBlocked: connection?.firewallBlocked ?? false,
       whitelistEnabled: server.facts.whitelist,
       onlineMode: server.facts.onlineMode,
       allowCheck: server.meta.options.allowReachabilityCheck,

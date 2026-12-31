@@ -92,11 +92,16 @@ export const network: Messages['network'] = {
       accept: 'Agree and open',
     },
   },
+  blocked: {
+    title: 'Windows is blocking your friends',
+    body: 'If Windows is asking whether to let Java use the network, choose Allow. If not, open the firewall settings, click Change settings, and tick both Private and Public for Java.',
+    action: 'Open firewall settings',
+  },
   reminder: {
     whitelist:
       'The whitelist is off, so anyone who knows the address can join. Add your friends and turn it on first.',
     offlineMode:
-      'This server does not verify Minecraft accounts, so anyone can use any name, including an operator’s. Turn on account verification before opening it to others.',
+      "This server does not verify Minecraft accounts, so anyone can use any name, including an operator's. Turn on account verification before opening it to others.",
   },
   tunnel: {
     title: 'Let friends join with playit.gg',
@@ -136,6 +141,6 @@ export const network: Messages['network'] = {
     'port-not-closed':
       'Could not confirm that your router closed port {port}. Make sure the router is on and try again, or delete the rule named Worldstead in your router settings.',
     'join-address-invalid':
-      '“{address}” does not look like a server address. Paste the address from playit as is, for example example.joinmc.link.',
+      '"{address}" does not look like a server address. Paste the address from playit as is, for example example.joinmc.link.',
   },
 };

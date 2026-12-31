@@ -121,9 +121,11 @@ const ImportForm = ({ preview }: { preview: ImportPreview }) => {
       </div>
       <MemoryField value={options.maxMemoryMb} onChange={options.setMemory} />
       <EulaField checked={options.acceptEula} onChange={options.setEula} />
-      <Button tone="primary" large disabled={!ready} onClick={submit}>
-        {t('import.submit')}
-      </Button>
+      <div className={page.end}>
+        <Button tone="primary" large disabled={!ready} onClick={submit}>
+          {t('import.submit')}
+        </Button>
+      </div>
     </>
   );
 };

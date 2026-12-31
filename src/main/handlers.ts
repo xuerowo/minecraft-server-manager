@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { dialog, shell, type BrowserWindow, type OpenDialogOptions } from 'electron';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ interface Handler<Name extends CommandName> {
 
 export type Handlers = { [Name in CommandName]: Handler<Name> };
 
-const LINKS: Record<Exclude<LinkTarget, 'log-folder'>, string> = {
+const LINKS: Record<Exclude<LinkTarget, 'log-folder' | 'firewall'>, string> = {
   'playit-download': PLAYIT_DOWNLOAD_URL,
   'playit-tunnels': PLAYIT_TUNNELS_URL,
   eula: 'https://aka.ms/MinecraftEULA',
@@ -81,6 +82,11 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
 
   const open = async (target: LinkTarget): Promise<void> => {
     if (target === 'log-folder') await shell.openPath(controls.logFolder);
+    else if (target === 'firewall')
+      spawn('control.exe', ['/name', 'Microsoft.WindowsFirewall', '/page', 'pageConfigureApps'], {
+        detached: true,
+        stdio: 'ignore',
+      }).unref();
     else await shell.openExternal(LINKS[target]);
   };
 

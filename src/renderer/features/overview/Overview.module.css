@@ -17,13 +17,18 @@
 .title {
   font-size: clamp(38px, 5.4vw, 72px);
   font-weight: 800;
-  line-height: 1.08;
+  line-height: 1.12;
+  padding-bottom: 0.08em;
   letter-spacing: -0.01em;
   overflow-wrap: anywhere;
   display: -webkit-box;
   overflow: hidden;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+}
+
+.title[data-long='true'] {
+  font-size: clamp(28px, 3.4vw, 46px);
 }
 
 .status {

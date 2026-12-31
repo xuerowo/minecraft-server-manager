@@ -27,5 +27,11 @@ export const {
 
 const probes = createReachabilityProbes(getExternalAddress);
 
+export const isBlockedByFirewall = async (port: number): Promise<boolean> => {
+  const outbound = await probes.readOutbound();
+  const name = outbound !== null && outbound !== 'tunnelled' ? outbound.name : '';
+  return (await probes.readFirewall(port, name)) === 'blocked';
+};
+
 export const checkReachability = (request: ReachabilityRequest): Promise<Reachability> =>
   evaluateReachability(request, probes);

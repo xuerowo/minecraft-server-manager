@@ -227,6 +227,19 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
               <AddressRow key={`${address.kind}${address.host}`} address={address} />
             ))}
           </ul>
+          {status.firewallBlocked && (
+            <div className={page.callout} style={{ marginBottom: 0 }}>
+              <TriangleAlert size={18} />
+              <p>
+                <b>{t('network.blocked.title')}</b>
+                <br />
+                {t('network.blocked.body')}
+              </p>
+              <Button onClick={() => void attempt(call('app.open', { target: 'firewall' }))}>
+                {t('network.blocked.action')}
+              </Button>
+            </div>
+          )}
           {!status.whitelistEnabled && (
             <div className={page.callout} style={{ marginBottom: 0 }}>
               <TriangleAlert size={18} />

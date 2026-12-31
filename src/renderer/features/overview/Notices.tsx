@@ -83,6 +83,17 @@ export const LastExitNotice = ({ server }: { server: ServerSummary }) => {
   );
 };
 
+export const FirewallNotice = () => {
+  const t = useText();
+  return (
+    <Notice title={t('network.blocked.title')} body={<p>{t('network.blocked.body')}</p>}>
+      <Button onClick={() => void attempt(call('app.open', { target: 'firewall' }))}>
+        {t('network.blocked.action')}
+      </Button>
+    </Notice>
+  );
+};
+
 export const TaskPanel = ({ task }: { task: TaskProgress }) => {
   const t = useText();
   const stage = t(`stage.${task.stage}`);

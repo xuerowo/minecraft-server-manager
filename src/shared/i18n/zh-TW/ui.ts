@@ -265,7 +265,7 @@ export const ui = {
     remove: '刪除備份',
     removeTitle: '刪除這份備份？',
     removeLead: '{time} 的備份會移到資源回收筒。',
-    usage: '全部備份共 {total}，其中自動備份 {automatic}，上限 {limit}。硬碟還有 {free}。',
+    usage: '備份資料夾用了 {total}，其中自動備份 {automatic}，上限 {limit}。硬碟還有 {free}。',
   },
   create: {
     title: '新增伺服器',

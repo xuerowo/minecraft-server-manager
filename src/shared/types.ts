@@ -331,6 +331,7 @@ export interface NetworkStatus {
   addresses: NetworkAddress[];
   reachability?: Reachability;
   mapping: PortMappingState;
+  firewallBlocked: boolean;
   whitelistEnabled: boolean;
   onlineMode: boolean;
   allowCheck: boolean;

@@ -267,7 +267,7 @@ export const ui: Pick<Messages, UiSection> = {
     remove: '删除备份',
     removeTitle: '删除这份备份？',
     removeLead: '{time} 的备份会移到回收站。',
-    usage: '全部备份共 {total}，其中自动备份 {automatic}，上限 {limit}。硬盘还有 {free}。',
+    usage: '备份文件夹用了 {total}，其中自动备份 {automatic}，上限 {limit}。硬盘还有 {free}。',
   },
   create: {
     title: '添加服务器',

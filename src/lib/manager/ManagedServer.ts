@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
-import { createLineParser, type LineParser } from '@lib/console';
+import { createLineParser, createLogClock, type LineParser } from '@lib/console';
 import { diagnose } from '@lib/diagnose';
 import { AppError } from '@shared/errors';
 import type {
@@ -436,13 +436,15 @@ export class ManagedServer extends EventEmitter<Events> {
 
   async history(): Promise<ConsoleLine[]> {
     if (this.console.length > 0) return [...this.console];
-    const text = await readTextIfExists(join(this.directory, 'logs', 'latest.log'));
+    const path = join(this.directory, 'logs', 'latest.log');
+    const text = await readTextIfExists(path);
     if (text === null) return [];
     const parser = createLineParser();
+    const timeOf = createLogClock((await stat(path)).mtimeMs);
     return text
       .split(/\r?\n/)
       .filter(Boolean)
       .slice(-CONSOLE_LIMIT)
-      .map(raw => parser.parse(raw, 0));
+      .map(raw => parser.parse(raw, timeOf(raw)));
   }
 }

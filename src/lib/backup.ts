@@ -124,6 +124,14 @@ const guessWorldName = (zip: ZipReader): string => {
   return levels.find(name => !/_(nether|the_end)$/.test(name)) ?? levels[0] ?? 'world';
 };
 
+const STAMP = /(\d{4}-\d{2}-\d{2}T\d{2})-(\d{2})-(\d{2})-(\d{3}Z)/;
+
+const stampedTime = (name: string): number | undefined => {
+  const [, hour, minute, second, rest] = STAMP.exec(name) ?? [];
+  const time = Date.parse(`${hour}:${minute}:${second}.${rest}`);
+  return Number.isNaN(time) ? undefined : time;
+};
+
 export class BackupStore {
   private readonly cache = new Map<string, { size: number; mtime: number; info: BackupInfo }>();
 
@@ -154,11 +162,17 @@ export class BackupStore {
         serverId: owner.id,
         serverName: manifest?.serverName ?? owner.name,
         reason: manifest?.reason ?? 'manual',
-        createdAt: manifest?.createdAt ?? mtimeMs,
+        createdAt: manifest?.createdAt ?? stampedTime(path) ?? mtimeMs,
         size,
         version: manifest?.version ?? '',
         worldName,
-        note: manifest?.note ?? (legacy ? basename(path, '.zip') : ''),
+        note:
+          manifest?.note ??
+          (legacy
+            ? basename(path, '.zip')
+                .replace(STAMP, '')
+                .replace(/^[\d_]+$/, '')
+            : ''),
         includesConfig: zip.entries.some(
           entry => classify(entry.name, worldName) === 'settings' && entry.name !== MANIFEST_NAME,
         ),
@@ -174,7 +188,7 @@ export class BackupStore {
         serverId: owner.id,
         serverName: owner.name,
         reason: 'manual' as const,
-        createdAt: mtimeMs,
+        createdAt: stampedTime(path) ?? mtimeMs,
         size,
         version: '',
         worldName: '',
