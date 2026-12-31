@@ -88,7 +88,7 @@
   background: rgb(var(--veil) / 0.9);
   text-align: center;
   pointer-events: none;
-  animation: appear 120ms;
+  animation: var(--appear) 120ms;
 }
 
 .overlay b {

@@ -162,6 +162,7 @@ export const ui: Pick<Messages, UiSection> = {
       'Press the left and right arrow keys to see the value at each point in time, and Esc to close',
   },
   explore: {
+    away: '{name} (offline)',
     label: 'World map, drag to move and scroll to zoom',
     spawn: 'Spawn',
     leave: 'Back to overview',

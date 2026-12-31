@@ -15,7 +15,7 @@
 }
 
 .arrived {
-  animation: appear 420ms ease-out;
+  animation: var(--appear) 420ms ease-out;
 }
 
 .image {
@@ -50,6 +50,17 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgb(var(--veil) / 0.93) 0 var(--sidebar),
+    transparent calc(var(--sidebar) + 60px)
+  );
+}
+
+.shade::after {
+  content: '';
+  position: absolute;
+  inset: 0;
   background:
     linear-gradient(
       90deg,
@@ -61,12 +72,8 @@
   transition: opacity 320ms;
 }
 
-.exploring .shade {
-  background: linear-gradient(
-    90deg,
-    rgb(var(--veil) / 0.93) 0 var(--sidebar),
-    transparent calc(var(--sidebar) + 60px)
-  );
+.exploring .shade::after {
+  opacity: 0;
 }
 
 .surface {
@@ -107,7 +114,7 @@
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, #111713 var(--sidebar), var(--ground) var(--sidebar));
-  animation: appear 160ms ease-out;
+  animation: var(--appear) 160ms ease-out;
 }
 
 .marker {
@@ -194,8 +201,14 @@
   background: var(--text);
 }
 
+.spawn {
+  flex-direction: column-reverse;
+  translate: -50% 0;
+}
+
 .spawn::after {
   background: var(--text);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 
 .hud {
@@ -209,7 +222,7 @@
   align-items: center;
   gap: 10px;
   pointer-events: none;
-  animation: rise 220ms var(--ease);
+  animation: var(--rise) 220ms var(--ease);
 }
 
 .hud > * {
@@ -306,6 +319,7 @@
 @media (prefers-reduced-motion: reduce) {
   .image,
   .fallback,
+  .shade::after,
   .solid,
   .arrived,
   .hud {
@@ -315,5 +329,6 @@
 
   .dropping {
     animation-name: visit-still;
+    animation-duration: 6s !important;
   }
 }

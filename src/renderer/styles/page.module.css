@@ -5,7 +5,7 @@
   overflow-y: auto;
   scrollbar-gutter: stable;
   padding: 16px 20px 40px 32px;
-  animation: appear 180ms ease-out;
+  animation: var(--appear) 180ms ease-out;
 }
 
 .fixed {

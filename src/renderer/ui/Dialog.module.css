@@ -7,7 +7,7 @@
   overflow-y: auto;
   padding: calc(var(--titlebar) + 8px) 24px 24px;
   background: rgb(5 8 6 / 0.68);
-  animation: appear 140ms ease-out;
+  animation: var(--appear) 140ms ease-out;
 }
 
 .panel {
@@ -21,7 +21,7 @@
   background: var(--raised);
   box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
   overflow-wrap: anywhere;
-  animation: rise 200ms var(--ease);
+  animation: var(--rise) 200ms var(--ease);
 }
 
 .wide {

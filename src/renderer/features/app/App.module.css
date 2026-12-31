@@ -87,7 +87,7 @@
   gap: 16px;
   background: rgb(var(--veil) / 0.93);
   text-align: center;
-  animation: appear 200ms;
+  animation: var(--appear) 200ms;
 }
 
 .curtain h2 {
@@ -160,7 +160,7 @@
   border-radius: 12px;
   background: var(--raised-2);
   box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
-  animation: rise 200ms var(--ease);
+  animation: var(--rise) 200ms var(--ease);
 }
 
 .creating > * + * {

@@ -138,3 +138,20 @@ export const tilesAround = (camera: Camera, size: Size, margin: number): TileSpo
   }
   return tiles;
 };
+
+const GRID_GAP = 56;
+
+export const gridLines = (camera: Camera, size: Size): { columns: number[]; rows: number[] } => {
+  const step = 2 ** Math.ceil(Math.log2(GRID_GAP / camera.scale));
+  const from = toWorld(camera, size, 0, 0);
+  const to = toWorld(camera, size, size.width, size.height);
+  const between = (low: number, high: number): number[] =>
+    Array.from(
+      { length: Math.floor(high / step) - Math.ceil(low / step) + 1 },
+      (_, index) => (Math.ceil(low / step) + index) * step,
+    );
+  return {
+    columns: between(from.x, to.x).map(x => Math.round(toScreen(camera, size, x, 0).left)),
+    rows: between(from.z, to.z).map(z => Math.round(toScreen(camera, size, 0, z).top)),
+  };
+};

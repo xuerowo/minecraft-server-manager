@@ -22,7 +22,7 @@
   box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
   pointer-events: auto;
   user-select: text;
-  animation: rise 200ms var(--ease);
+  animation: var(--rise) 200ms var(--ease);
 }
 
 .toast > svg {

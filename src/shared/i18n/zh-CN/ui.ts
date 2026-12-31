@@ -147,6 +147,7 @@ export const ui: Pick<Messages, UiSection> = {
     browse: '按左右键查看各时间点的数值，按 Esc 收起',
   },
   explore: {
+    away: '{name}（离线）',
     label: '世界地图，可拖动与缩放',
     spawn: '重生点',
     leave: '回到总览',

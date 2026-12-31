@@ -10,7 +10,7 @@
   display: grid;
   gap: 18px;
   pointer-events: none;
-  animation: appear 220ms ease-out;
+  animation: var(--appear) 220ms ease-out;
 }
 
 .overview :is(button, .notice, .panels, .address, input) {

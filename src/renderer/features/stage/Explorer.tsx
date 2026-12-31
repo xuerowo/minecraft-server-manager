@@ -22,6 +22,7 @@ import {
   COVER_WIDTH,
   coverFromCamera,
   dragged,
+  gridLines,
   isOnScreen,
   levelFor,
   tilesAround,
@@ -133,6 +134,10 @@ export const Explorer = (props: {
     if (!overview || backdrop) {
       context.fillStyle = '#0f1411';
       context.fillRect(0, 0, size.width, size.height);
+      context.fillStyle = '#1f2a23';
+      const { columns, rows } = gridLines(camera, size);
+      for (const left of columns) context.fillRect(left, 0, 1, size.height);
+      for (const top of rows) context.fillRect(0, top, size.width, 1);
     }
     if (backdrop) {
       const { x, z, scale } = view.coverCenter;
@@ -296,7 +301,7 @@ export const Explorer = (props: {
             className={classes(css.marker, !player.live && css.away)}
             style={toScreen(camera, size, player.x, player.z)}
           >
-            <span>{player.name}</span>
+            <span>{player.live ? player.name : t('explore.away', { name: player.name })}</span>
           </div>
         ))}
       </div>

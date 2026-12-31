@@ -5,6 +5,8 @@
 }
 
 :root {
+  --appear: appear;
+  --rise: rise;
   color-scheme: dark;
   --ground: #0f1411;
   --raised: #171d19;
@@ -155,4 +157,12 @@ svg {
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
   }
+}
+
+::view-transition {
+  pointer-events: none;
+}
+
+::view-transition-group(root) {
+  animation-duration: 260ms;
 }

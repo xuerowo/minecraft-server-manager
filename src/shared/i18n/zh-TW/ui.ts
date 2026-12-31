@@ -145,6 +145,7 @@ export const ui = {
     browse: '按左右鍵查看各時間點的數值，按 Esc 收起',
   },
   explore: {
+    away: '{name}（離線）',
     label: '世界地圖，可拖曳與縮放',
     spawn: '重生點',
     leave: '回到總覽',

@@ -196,7 +196,7 @@
 }
 
 .popup[data-state='open'] {
-  animation: appear 110ms ease-out;
+  animation: var(--appear) 110ms ease-out;
 }
 
 .option {
