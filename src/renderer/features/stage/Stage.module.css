@@ -68,6 +68,23 @@
   cursor: grabbing;
 }
 
+.surface[aria-busy='true'],
+.entrance[aria-busy='true'] {
+  cursor: progress;
+}
+
+.surface:focus-visible {
+  outline: none;
+}
+
+.surface:focus-visible::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 var(--sidebar);
+  border: 2px solid var(--accent);
+  pointer-events: none;
+}
+
 .surface canvas {
   width: 100%;
   height: 100%;
@@ -195,6 +212,36 @@
   margin-left: auto;
 }
 
+.hud .keys {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  padding: 6px 14px;
+  border-radius: var(--radius);
+  background: rgb(var(--veil) / 0.86);
+  color: var(--text-soft);
+  visibility: hidden;
+}
+
+.surface:focus-visible + .hud .keys {
+  visibility: visible;
+}
+
+.stage .entrance {
+  position: absolute;
+  z-index: 2;
+  top: calc(var(--titlebar) + 54px);
+  right: 32px;
+  width: 42px;
+  height: 42px;
+  color: var(--text);
+  background: rgb(var(--veil) / 0.88);
+}
+
+.stage .entrance:hover {
+  background: rgb(var(--veil));
+}
+
 .reveal {
   position: absolute;
   z-index: 2;
@@ -205,4 +252,15 @@
   justify-items: center;
   text-align: center;
   translate: -50% -50%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image,
+  .fallback,
+  .solid,
+  .hud,
+  .dropping {
+    animation: none;
+    transition: none;
+  }
 }

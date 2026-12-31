@@ -53,7 +53,7 @@ export interface InstallPlan extends ModPlan {
 interface Wanted {
   projectId: string;
   pinned?: ModrinthVersion;
-  neededBy?: string;
+  neededBy?: Published;
 }
 
 export interface Chosen extends Published {
@@ -71,8 +71,8 @@ const dependenciesOf = (version: ModrinthVersion, type: string) =>
   version.dependencies.filter(entry => entry.dependency_type === type);
 
 const requiredBy = async (chosen: readonly Chosen[], signal?: AbortSignal): Promise<Wanted[]> => {
-  const required = chosen.flatMap(({ project, version }) =>
-    dependenciesOf(version, 'required').map(entry => ({ ...entry, neededBy: project.title })),
+  const required = chosen.flatMap(neededBy =>
+    dependenciesOf(neededBy.version, 'required').map(entry => ({ ...entry, neededBy })),
   );
   const pins = await fetchVersions(
     required.flatMap(entry => entry.version_id ?? []),
@@ -88,6 +88,16 @@ const requiredBy = async (chosen: readonly Chosen[], signal?: AbortSignal): Prom
 const runsOn = (project: ModrinthProject, kind: ModServerKind): boolean =>
   project.loaders.some(loader => LOADERS[kind].includes(loader));
 
+const isForOtherPlatform = (
+  project: ModrinthProject,
+  { version }: Published,
+  kind: ModServerKind,
+): boolean =>
+  project.server_side === 'unsupported' ||
+  version.loaders.some(
+    loader => !LOADERS[kind].includes(loader) && project.loaders.includes(loader),
+  );
+
 const chooseVersion = async (
   { projectId, pinned }: Wanted,
   { kind, version }: Target,
@@ -102,6 +112,7 @@ export const resolveProjects = async (
   requested: readonly string[],
   present: ReadonlySet<string>,
   signal?: AbortSignal,
+  standalone: ReadonlySet<string> = new Set(),
 ): Promise<Resolution> => {
   const chosen = new Map<string, Chosen>();
   const blockers: PlanBlocker[] = [];
@@ -119,26 +130,26 @@ export const resolveProjects = async (
       signal,
     );
     const added = await mapLimit(wave, 6, async (wanted): Promise<Chosen | undefined> => {
-      const project = projects.find(({ id }) => id === wanted.projectId);
-      if (!project || !runsOn(project, target.kind)) {
-        if (!wanted.neededBy)
-          blockers.push({ title: project?.title ?? wanted.projectId, reason: 'no-version' });
+      const { projectId, neededBy } = wanted;
+      const project = projects.find(({ id }) => id === projectId);
+      const runs = project !== undefined && runsOn(project, target.kind);
+      if (project && !runs && neededBy && isForOtherPlatform(project, neededBy, target.kind))
         return undefined;
-      }
-      const version = await chooseVersion(wanted, target, signal);
-      if (!version) {
+      const version = runs ? await chooseVersion(wanted, target, signal) : undefined;
+      if (!project || !version) {
         blockers.push({
-          title: project.title,
+          title: project?.title ?? projectId,
           reason: 'no-version',
-          ...(wanted.neededBy ? { with: wanted.neededBy } : {}),
+          ...(neededBy ? { with: neededBy.project.title } : {}),
         });
         return undefined;
       }
-      return { project, version, dependency: wanted.neededBy !== undefined };
+      return { project, version, dependency: neededBy !== undefined };
     });
     const resolved = added.filter(entry => entry !== undefined);
     for (const entry of resolved) chosen.set(entry.project.id, entry);
-    wave = (await requiredBy(resolved, signal)).filter(claim);
+    const enabled = resolved.filter(({ project }) => !standalone.has(project.id));
+    wave = (await requiredBy(enabled, signal)).filter(claim);
   }
   return { chosen, blockers };
 };
@@ -307,11 +318,24 @@ export const planUpdates = async (
     if (!source) throw new AppError('mod-not-found', { name: file });
     targets.set(source.project.id, { mod, source });
   }
-  const present = new Set(
-    installed.flatMap(mod => publishedAs(mod)?.project.id ?? []).filter(id => !targets.has(id)),
+  const disabled = projectFiles(installed, false);
+  const present = new Set([...projectFiles(installed, true).keys()].filter(id => !targets.has(id)));
+  const staysDisabled = new Set(
+    [...targets].filter(([, { mod }]) => !mod.enabled).map(([id]) => id),
   );
-  const resolution = await resolveProjects(context, [...targets.keys()], present, signal);
-  const replacing = new Map<string, string>();
+  const resolution = await resolveProjects(
+    context,
+    [...targets.keys()],
+    present,
+    signal,
+    staysDisabled,
+  );
+  const replacing = new Map(
+    [...resolution.chosen.keys()].flatMap(id => {
+      const file = targets.has(id) ? undefined : disabled.get(id)?.file;
+      return file ? [[id, file] as const] : [];
+    }),
+  );
   for (const [id, { mod, source }] of targets) {
     const choice = resolution.chosen.get(id);
     if (!choice) continue;
@@ -323,7 +347,7 @@ export const planUpdates = async (
   return {
     ...plan,
     install: plan.install.map(item =>
-      item.replaces?.endsWith(DISABLED_SUFFIX)
+      staysDisabled.has(item.projectId)
         ? { ...item, file: `${item.file}${DISABLED_SUFFIX}` }
         : item,
     ),

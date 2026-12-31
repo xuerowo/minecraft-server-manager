@@ -18,7 +18,7 @@ const running = (server: { state: string }) =>
 const code = (error: unknown): string => (error instanceof AppError ? error.code : String(error));
 
 test('世界資訊損壞或版本較新時不啟動，避免世界被覆蓋', async () => {
-  const { manager, create, servers } = await openWorkspace(guard);
+  const { manager, create, servers, stop } = await openWorkspace(guard);
   const id = await create('保護測試', '1.16.5', 25726);
   const server = manager.get(id);
   await manager.start(id);
@@ -27,7 +27,7 @@ test('世界資訊損壞或版本較新時不啟動，避免世界被覆蓋', as
   await expect
     .poll(async () => (await server.history()).map(line => line.text).join('\n'))
     .toContain('[Server] 你好，世界');
-  await manager.stop(id);
+  await stop(id);
 
   const level = join(server.worldDirectory, 'level.dat');
   const intact = await readFile(level);
@@ -45,5 +45,5 @@ test('世界資訊損壞或版本較新時不啟動，避免世界被覆蓋', as
   await writeFile(level, intact);
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
 }, 240_000);

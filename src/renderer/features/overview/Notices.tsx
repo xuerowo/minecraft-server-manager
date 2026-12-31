@@ -49,23 +49,35 @@ export const LastExitNotice = ({ server }: { server: ServerSummary }) => {
   const format = useFormat();
   const [showExcerpt, setShowExcerpt] = useState(false);
   const { lastExit } = server;
-  if (!lastExit || server.state !== 'stopped') return null;
+  if (!lastExit) return null;
+  const dismiss = (
+    <Button
+      tone="quiet"
+      onClick={() => void attempt(call('server.dismiss-exit', { id: server.id }))}
+    >
+      {t('common.gotIt')}
+    </Button>
+  );
   if (lastExit.outcome === 'manager-lost') {
     return (
       <Notice
         title={t('overview.managerLost')}
         body={<p>{t('overview.managerLostBody', { time: format.moment(lastExit.at) })}</p>}
-      />
+      >
+        {dismiss}
+      </Notice>
     );
   }
   if (lastExit.outcome === 'interrupted') {
     return (
       <Notice title={t('overview.interrupted')} body={<p>{t('overview.interruptedBody')}</p>}>
         <Button onClick={() => selectTab('worlds')}>{t('overview.manageBackups')}</Button>
+        {dismiss}
       </Notice>
     );
   }
-  if (lastExit.outcome !== 'crashed' || !lastExit.diagnosis) return null;
+  if (server.state !== 'stopped' || lastExit.outcome !== 'crashed' || !lastExit.diagnosis)
+    return null;
   const { cause, params, excerpt } = lastExit.diagnosis;
   return (
     <Notice
@@ -86,6 +98,17 @@ export const LastExitNotice = ({ server }: { server: ServerSummary }) => {
         <Button onClick={() => setShowExcerpt(true)}>{t('overview.showExcerpt')}</Button>
       )}
       <Button onClick={() => selectTab('console')}>{t('overview.openConsole')}</Button>
+      {dismiss}
+    </Notice>
+  );
+};
+
+export const BackupProblem = ({ error }: { error: ErrorInfo }) => {
+  const t = useText();
+  const errorText = useErrorText();
+  return (
+    <Notice title={t('overview.backupFailed')} body={<p>{errorText(error)}</p>}>
+      <Button onClick={() => selectTab('worlds')}>{t('overview.manageBackups')}</Button>
     </Notice>
   );
 };
@@ -104,10 +127,12 @@ export const FirewallNotice = () => {
 export const TaskPanel = ({ task }: { task: TaskProgress }) => {
   const t = useText();
   const stage = t(`stage.${task.stage}`);
+  const { name } = task;
   return (
     <div className={css.task} role="status">
       <p>
-        <b>{stage}</b>
+        <b>{name ?? stage}</b>
+        {name && <span>{stage}</span>}
         {task.bytes?.total !== undefined && task.bytes.total > 0 && (
           <span className="num">
             {formatBytes(task.bytes.done)} / {formatBytes(task.bytes.total)}
@@ -115,13 +140,17 @@ export const TaskPanel = ({ task }: { task: TaskProgress }) => {
         )}
       </p>
       {task.cancellable ? (
-        <Button tone="glass" onClick={() => void attempt(call('tasks.cancel', { id: task.id }))}>
+        <Button
+          tone="glass"
+          aria-label={name && t('common.cancelNamed', { name })}
+          onClick={() => void attempt(call('tasks.cancel', { id: task.id }))}
+        >
           {t('common.cancel')}
         </Button>
       ) : (
         <span />
       )}
-      <ProgressBar fraction={task.fraction} label={stage} />
+      <ProgressBar fraction={task.fraction} label={name ? `${name} ${stage}` : stage} />
     </div>
   );
 };

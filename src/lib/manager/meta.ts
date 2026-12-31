@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { LastExit, ServerEvent, ServerOptions } from '@shared/types';
@@ -8,6 +9,8 @@ const EVENT_LIMIT = 200;
 
 const metaSchema = z.object({
   schema: z.literal(1).default(1),
+  key: z.uuid().default(() => randomUUID()),
+  machine: z.string().default(''),
   name: z.string().optional(),
   options: z
     .object({
@@ -47,6 +50,19 @@ const DEFAULT_OPTIONS: ServerOptions = {
   allowReachabilityCheck: false,
 };
 
+const settleIn = (
+  { tunnelAddress: _address, options, ...value }: ServerMeta,
+  machine: string,
+): ServerMeta => {
+  const {
+    openPort: _port,
+    allowReachabilityCheck: _check,
+    startWithApp: _start,
+    ...kept
+  } = options;
+  return { ...value, machine, options: kept };
+};
+
 export class MetaStore {
   private pending: Promise<void> = Promise.resolve();
 
@@ -55,7 +71,7 @@ export class MetaStore {
     private value: ServerMeta,
   ) {}
 
-  static async load(serverDir: string): Promise<MetaStore> {
+  static async load(serverDir: string, machine: string): Promise<MetaStore> {
     const path = join(serverDir, META_DIR, 'server.json');
     const text = await readTextIfExists(path);
     let stored: unknown = {};
@@ -66,7 +82,8 @@ export class MetaStore {
       await writeFileAtomic(`${path}.broken`, text ?? '');
     }
     const parsed = metaSchema.safeParse(stored);
-    return new MetaStore(path, parsed.success ? parsed.data : metaSchema.parse({}));
+    const value = parsed.success ? parsed.data : metaSchema.parse({});
+    return new MetaStore(path, value.machine === machine ? value : settleIn(value, machine));
   }
 
   get data(): Readonly<ServerMeta> {
@@ -84,6 +101,12 @@ export class MetaStore {
       .catch(() => undefined)
       .then(() => writeFileAtomic(this.path, content));
     return this.pending;
+  }
+
+  forgetExit(): Promise<void> {
+    const { lastExit: _seen, ...kept } = this.value;
+    this.value = kept;
+    return this.update({});
   }
 
   addEvent(event: ServerEvent): Promise<void> {

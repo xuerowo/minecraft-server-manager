@@ -21,9 +21,24 @@ const escapeValue = (text: string): string =>
 
 const escapeKey = (key: string): string => key.replace(/[\\ :=]/g, match => `\\${match}`);
 
+const isRemark = (raw: string): boolean => /^\s*([#!].*)?$/.test(raw);
+const continues = (raw: string): boolean => /(?:^|[^\\])(?:\\\\)*\\$/.test(raw);
+
+const joinContinued = (lines: string[], newline: string): string[] => {
+  const joined: string[] = [];
+  let open = false;
+  for (const line of lines) {
+    if (open) joined.push(joined.pop() + newline + line);
+    else joined.push(line);
+    open = (open || !isRemark(line)) && continues(line);
+  }
+  return joined;
+};
+
 const parseLine = (raw: string): Line => {
-  if (/^\s*([#!].*)?$/.test(raw)) return { kind: 'other', raw };
-  const match = /^\s*((?:\\.|[^\\\s=:])*)(?:\s*[=:]\s*|\s+|$)(.*)$/s.exec(raw);
+  if (isRemark(raw)) return { kind: 'other', raw };
+  const whole = raw.replace(/\\\r?\n\s*/g, '');
+  const match = /^\s*((?:\\.|[^\\\s=:])*)(?:\s*[=:]\s*|\s+|$)(.*)$/s.exec(whole);
   if (!match?.[1]) return { kind: 'other', raw };
   return { kind: 'entry', key: unescape(match[1]), value: unescape(match[2] ?? ''), raw };
 };
@@ -37,7 +52,7 @@ export class PropertiesFile {
   static parse(text: string): PropertiesFile {
     const newline = text.includes('\r\n') ? '\r\n' : '\n';
     const lines = text === '' ? [] : text.replace(/\r?\n$/, '').split(/\r?\n/);
-    return new PropertiesFile(lines.map(parseLine), newline);
+    return new PropertiesFile(joinContinued(lines, newline).map(parseLine), newline);
   }
 
   get(key: string): string | undefined {

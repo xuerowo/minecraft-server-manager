@@ -8,13 +8,15 @@ import {
 } from '@shared/properties';
 import type { PropertyValues, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
-import { useBusy, useCall } from '../../lib/hooks';
+import { useBusy, useCall, useDraft } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
 import { attempt, say } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, classes, IconButton, Input, Select, Switch } from '../../ui/controls';
 import { Empty, Failed, Loading } from '../../ui/states';
 import css from './Settings.module.css';
+
+const NO_CHANGES: Record<string, string> = {};
 
 interface RowProps {
   label: string;
@@ -95,7 +97,8 @@ const GameForm = (props: {
 }) => {
   const { server, data, onSaved } = props;
   const t = useText();
-  const [changes, setChanges] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useDraft<Record<string, string>>(server.id, 'game');
+  const changes = draft ?? NO_CHANGES;
   const [query, setQuery] = useState('');
   const [advanced, setAdvanced] = useState(false);
   const [busy, run] = useBusy();
@@ -103,10 +106,11 @@ const GameForm = (props: {
   const needle = query.trim().toLowerCase();
 
   const originalOf = (item: PropertyDefinition): string => data.values[item.key] ?? item.default;
-  const edit = (key: string, original: string, value: string): void =>
-    setChanges(({ [key]: _previous, ...rest }) =>
-      value === original ? rest : { ...rest, [key]: value },
-    );
+  const edit = (key: string, original: string, value: string): void => {
+    const { [key]: _previous, ...rest } = changes;
+    const next = value === original ? rest : { ...rest, [key]: value };
+    setDraft(Object.keys(next).length > 0 ? next : undefined);
+  };
 
   const found = (key: string, label = '', help = ''): boolean =>
     [key, label, help].some(text => text.toLowerCase().includes(needle));
@@ -138,7 +142,7 @@ const GameForm = (props: {
       if (!(await attempt(call('server.set-properties', { id: server.id, changes })))) return;
       say(t(server.state === 'stopped' ? 'settings.saved' : 'settings.savedLater'));
       await onSaved();
-      setChanges({});
+      setDraft(undefined);
     });
 
   return (
@@ -198,7 +202,7 @@ const GameForm = (props: {
       {count > 0 && (
         <div className={css.saveBar} role="status">
           <span>{t('settings.unsaved', { count })}</span>
-          <Button tone="quiet" onClick={() => setChanges({})}>
+          <Button tone="quiet" onClick={() => setDraft(undefined)}>
             {t('common.discard')}
           </Button>
           <Button tone="primary" busy={busy} disabled={!valid} onClick={() => void save()}>

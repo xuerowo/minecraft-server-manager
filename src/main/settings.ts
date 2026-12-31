@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { z } from 'zod';
@@ -62,6 +63,7 @@ export class SettingsStore {
   private constructor(
     private readonly path: string,
     private value: AppSettings,
+    readonly machine: string,
   ) {}
 
   static async load(path: string, legacyPath: string, locale: string): Promise<SettingsStore> {
@@ -71,8 +73,9 @@ export class SettingsStore {
       ? { ...base, ...keepValid(stored) }
       : { ...base, ...(await readLegacy(legacyPath)) };
     merged.backupsPath ||= join(dirname(merged.serversPath), 'backups');
-    const store = new SettingsStore(path, merged);
-    if (!stored) await store.update({});
+    const machine = z.uuid().safeParse(stored?.machine).data;
+    const store = new SettingsStore(path, merged, machine ?? randomUUID());
+    if (!machine) await store.update({});
     return store;
   }
 
@@ -82,7 +85,10 @@ export class SettingsStore {
 
   async update(change: Partial<AppSettings>): Promise<AppSettings> {
     this.value = { ...this.value, ...change };
-    await writeFileAtomic(this.path, JSON.stringify(this.value, null, 2));
+    await writeFileAtomic(
+      this.path,
+      JSON.stringify({ ...this.value, machine: this.machine }, null, 2),
+    );
     return this.value;
   }
 }

@@ -116,6 +116,34 @@ describe('UPnP 開關連接埠', () => {
     expect(router.mappings.size).toBe(0);
   });
 
+  test.each([
+    ['內部連接埠', { internalPort: 8_080, description: 'Worldstead' }],
+    ['描述', { internalPort: PORT, description: 'Plex' }],
+    ['裝置', { internalAddress: '192.168.1.77', description: 'Worldstead' }],
+  ])('開啟後規則被改成別的%s，就不再當成自己的', async (_name, change) => {
+    const { router, mapper } = await setup();
+    await mapper.openPort(PORT);
+    const replaced = { ...foreign, internalAddress: '127.0.0.1', ...change };
+    router.mappings.set(PORT, replaced);
+    await mapper.closePort(PORT);
+    await mapper.closeAllPorts();
+    expect(router.mappings.get(PORT)).toBe(replaced);
+  });
+
+  test('路由器說已刪除卻還留著時不謊報', async () => {
+    const { mapper } = await setup({ ignoresRemove: true });
+    await mapper.openPort(PORT);
+    await expect(mapper.closePort(PORT)).rejects.toMatchObject({ code: 'port-not-closed' });
+  });
+
+  test('還在開啟就全部收回，不會漏掉', async () => {
+    const { router, mapper } = await setup();
+    const opening = mapper.openPort(PORT);
+    await mapper.closeAllPorts();
+    await opening;
+    expect(router.mappings.size).toBe(0);
+  });
+
   test('多台伺服器同時開啟，一次全部收回', async () => {
     const { router, mapper } = await setup();
     await Promise.all([PORT, PORT + 1, PORT + 2].map(mapper.openPort));

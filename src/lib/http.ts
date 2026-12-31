@@ -13,6 +13,8 @@ export const USER_AGENT =
 
 const CONNECT_TIMEOUT_MS = 6_000;
 const ATTEMPTS = 4;
+const MAX_JSON_BYTES = 64 * 1024 * 1024;
+const MAX_DOWNLOAD_BYTES = 4 * 1024 ** 3;
 const BAD_ADDRESS_TTL_MS = 10 * 60_000;
 const PUBLIC_RESOLVERS = ['1.1.1.1', '8.8.8.8'];
 
@@ -92,6 +94,17 @@ const markFailure = (host: string, error: unknown): void => {
   for (const address of targets) badAddresses.set(address, Date.now() + BAD_ADDRESS_TTL_MS);
 };
 
+const readLimited = async (response: Response, limit: number): Promise<string> => {
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  for await (const chunk of response.body ?? []) {
+    received += (chunk as Uint8Array).length;
+    if (received > limit) throw new AppError('download-corrupt', { file: response.url });
+    chunks.push(chunk as Uint8Array);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+};
+
 const sleep = (ms: number, signal?: AbortSignal | null): Promise<void> =>
   new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
@@ -149,7 +162,7 @@ export const fetchJson = async <T>(
   url: string,
   parse: (value: unknown) => T,
   options?: RequestOptions,
-): Promise<T> => parse(await (await request(url, options)).json());
+): Promise<T> => parse(JSON.parse(await readLimited(await request(url, options), MAX_JSON_BYTES)));
 
 export interface DownloadOptions {
   signal?: AbortSignal;
@@ -172,6 +185,8 @@ const downloadOnce = async (
   const meter = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       received += chunk.length;
+      if (received > (options.size ?? MAX_DOWNLOAD_BYTES))
+        return done(new AppError('download-corrupt', { file: new URL(url).pathname }));
       digest.update(chunk);
       options.onProgress?.(received, total);
       done(null, chunk);

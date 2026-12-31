@@ -10,7 +10,7 @@ import {
   attempt,
   closeDialog,
   openDialog,
-  rescan,
+  refreshOrder,
   saveSettings,
   showError,
   useStore,
@@ -33,7 +33,7 @@ const PathField = ({
     try {
       const picked = await call('app.pick-folder', { current: settings[name] });
       if (picked && (await saveSettings({ [name]: picked })) && name === 'serversPath')
-        await rescan();
+        await refreshOrder();
     } catch (error) {
       showError(error);
     }
@@ -86,7 +86,8 @@ const LimitField = ({ settings }: { settings: AppSettings }) => {
 const Orphans = () => {
   const t = useText();
   const format = useFormat();
-  const usage = useCall('backups.usage', null);
+  const directory = useStore(state => state.status?.settings.backupsPath);
+  const usage = useCall('backups.usage', null, directory);
   const [removing, setRemoving] = useState<BackupInfo | null>(null);
   const orphans = usage.data?.orphans ?? [];
   if (orphans.length === 0) return null;
@@ -219,6 +220,7 @@ export const AppSettingsDialog = () => {
         />
       </label>
       <About status={status} />
+      <p className={page.dim}>{t('appSettings.disclaimer')}</p>
     </Dialog>
   );
 };

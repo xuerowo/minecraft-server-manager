@@ -2,6 +2,7 @@ import type { Messages } from '../index';
 
 export const network: Messages['network'] = {
   address: {
+    failed: 'The last test could not reach this address. Do not send it to friends yet.',
     lan: 'For people on the same Wi-Fi or router as you.',
     vpn: 'For friends in the same {name} network as you.',
     public: 'For friends anywhere else.',

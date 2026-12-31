@@ -217,7 +217,7 @@ export const readMetadata = async (
   }
 };
 
-const hashFile = async (path: string): Promise<string> => {
+export const hashFile = async (path: string): Promise<string> => {
   const digest = createHash('sha512');
   await pipeline(createReadStream(path), digest);
   return digest.digest('hex');

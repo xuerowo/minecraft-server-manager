@@ -39,6 +39,12 @@ export type JavaProgress = (
   total: number,
 ) => void;
 
+interface Installation {
+  job: Promise<JavaRuntime>;
+  followers: Set<JavaProgress>;
+  stop: AbortController;
+}
+
 export const probeJava = async (path: string): Promise<{ major: number; home: string } | null> => {
   try {
     const { stderr, stdout } = await run(path, ['-XshowSettings:properties', '-version'], {
@@ -62,7 +68,7 @@ export const realExecutable = async (path: string): Promise<JavaRuntime | null> 
 };
 
 export class JavaStore {
-  private readonly installing = new Map<number, Promise<JavaRuntime>>();
+  private readonly installing = new Map<number, Installation>();
 
   constructor(private readonly root: string) {}
 
@@ -90,19 +96,46 @@ export class JavaStore {
     onProgress: JavaProgress = () => undefined,
     signal?: AbortSignal,
   ): Promise<JavaRuntime> {
-    const running = this.installing.get(major);
-    if (running) return running;
-    const job = this.install(major, onProgress, signal).finally(() =>
-      this.installing.delete(major),
-    );
-    this.installing.set(major, job);
-    return job;
+    const installation = this.installing.get(major) ?? this.begin(major);
+    return new Promise((resolve, reject) => {
+      const leave = (): void => {
+        installation.followers.delete(onProgress);
+        signal?.removeEventListener('abort', cancel);
+      };
+      const cancel = (): void => {
+        leave();
+        if (installation.followers.size === 0) {
+          this.installing.delete(major);
+          installation.stop.abort();
+        }
+        reject(new AppError('cancelled'));
+      };
+      installation.followers.add(onProgress);
+      if (signal?.aborted) return cancel();
+      signal?.addEventListener('abort', cancel, { once: true });
+      installation.job.then(resolve, reject).finally(leave);
+    });
+  }
+
+  private begin(major: number): Installation {
+    const stop = new AbortController();
+    const followers = new Set<JavaProgress>();
+    const job = this.install(
+      major,
+      (...progress) => followers.forEach(follow => follow(...progress)),
+      stop.signal,
+    ).finally(() => {
+      if (this.installing.get(major) === installation) this.installing.delete(major);
+    });
+    const installation: Installation = { job, followers, stop };
+    this.installing.set(major, installation);
+    return installation;
   }
 
   private async install(
     major: number,
     onProgress: JavaProgress,
-    signal?: AbortSignal,
+    signal: AbortSignal,
   ): Promise<JavaRuntime> {
     const runtime = { path: this.executable(major), major, managed: true };
     if (await exists(runtime.path)) return runtime;
@@ -110,14 +143,12 @@ export class JavaStore {
     const url =
       `https://api.adoptium.net/v3/assets/latest/${major}/hotspot` +
       '?os=windows&architecture=x64&image_type=jre&vendor=eclipse';
-    const [release] = await fetchJson(
-      url,
-      value => releaseSchema.parse(value),
-      signal ? { signal } : {},
-    ).catch((error: unknown) => {
-      if (error instanceof AppError && error.code === 'cancelled') throw error;
-      throw new AppError('java-download-failed', { major }, { cause: error });
-    });
+    const [release] = await fetchJson(url, value => releaseSchema.parse(value), { signal }).catch(
+      (error: unknown) => {
+        if (error instanceof AppError && error.code === 'cancelled') throw error;
+        throw new AppError('java-download-failed', { major }, { cause: error });
+      },
+    );
     if (!release) throw new AppError('java-unavailable', { major });
 
     const work = join(this.root, `.install-${randomUUID()}`);
@@ -130,7 +161,7 @@ export class JavaStore {
         size,
         hash: { algorithm: 'sha256', value: checksum },
         onProgress: received => onProgress('downloading-java', received, size),
-        ...(signal ? { signal } : {}),
+        signal,
       });
       await withZip(archive, zip =>
         zip.extract(

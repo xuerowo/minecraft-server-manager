@@ -48,12 +48,12 @@ export class CoverService extends EventEmitter<{ changed: [ManagedServer] }> {
     const record = this.records.get(server.id);
     const { veiled } = server.meta.data.cover;
     if (!record || record.origin === 'none')
-      return { accent: NEUTRAL_ACCENT, origin: 'none', veiled: false };
+      return { accent: NEUTRAL_ACCENT, origin: 'none', veiled };
     return {
       url: coverUrl(server.id, record.revision),
       accent: record.accent,
       origin: record.origin,
-      veiled: veiled && record.origin === 'map',
+      veiled,
     };
   }
 
@@ -63,13 +63,18 @@ export class CoverService extends EventEmitter<{ changed: [ManagedServer] }> {
 
   async recall(server: ManagedServer): Promise<void> {
     const text = await readTextIfExists(join(this.directory, `${this.key(server)}.json`));
-    const parsed = text ? recordSchema.safeParse(JSON.parse(text)) : null;
-    if (parsed?.success) this.records.set(server.id, parsed.data);
+    if (text === null) return;
+    try {
+      this.records.set(server.id, recordSchema.parse(JSON.parse(text)));
+    } catch {
+      this.records.delete(server.id);
+    }
   }
 
   async refresh(server: ManagedServer): Promise<void> {
-    const outdated = this.records.get(server.id)?.source !== (await this.fingerprint(server));
-    if (server.state === 'stopped' && outdated) await this.render(server);
+    const known = this.records.get(server.id);
+    if (known && server.state !== 'stopped') return;
+    if (known?.source !== (await this.fingerprint(server))) await this.render(server);
   }
 
   private async fingerprint(server: ManagedServer): Promise<string> {

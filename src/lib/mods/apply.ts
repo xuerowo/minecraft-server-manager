@@ -49,7 +49,7 @@ const throwNewIssue = (
   { metadata }: ActiveMod,
   found: ModIssues,
   before: ModIssues | undefined,
-  { kind, version }: ModsContext,
+  { version }: ModsContext,
 ): void => {
   const { name } = metadata;
   const isNew = (list: 'missing' | 'incompatible' | 'duplicates'): string[] =>
@@ -58,7 +58,6 @@ const throwNewIssue = (
   if (duplicate) throw new AppError('mod-duplicate', { name, file: duplicate });
   if (found.wrongVersion && !before?.wrongVersion)
     throw new AppError('mod-wrong-version', { name, version });
-  if (kind === 'paper') return;
   const [other] = isNew('incompatible');
   if (other) throw new AppError('mod-incompatible', { name, other });
   const missing = isNew('missing');
@@ -105,7 +104,11 @@ const install = async (
     await assertCompatible(context, staging, plan.install, installed);
     if (options.signal?.aborted) throw new AppError('cancelled');
     await staging.commit({
-      added: plan.install.map(({ file }, index) => ({ staged: stagedName(index), file })),
+      added: plan.install.map(({ file, sha512 }, index) => ({
+        staged: stagedName(index),
+        file,
+        sha512,
+      })),
       replaced: plan.install.flatMap(({ replaces }) => replaces ?? []),
     });
     return plan.install.map(({ file }) => file);

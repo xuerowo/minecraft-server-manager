@@ -3,9 +3,15 @@ import { AppError } from '@shared/errors';
 import { discoverGateway } from './discovery';
 import { GatewayUnreachable, MAPPING_DESCRIPTION, type Gateway, type PortMapping } from './gateway';
 
+export interface MappingRecord {
+  port: number;
+  description: string | null;
+}
+
 export interface PortMapper {
   openPort: (port: number) => Promise<PortMappingState>;
-  closePort: (port: number) => Promise<PortMappingState>;
+  closePort: (port: number, record?: MappingRecord) => Promise<PortMappingState>;
+  recordOf: (port: number) => MappingRecord | null;
   closeAllPorts: () => Promise<void>;
   readMapping: (port: number) => Promise<PortMappingState>;
   getExternalAddress: () => Promise<string | null>;
@@ -38,6 +44,7 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
     retryIntervalMs = RETRY_INTERVAL_MS,
   } = options;
   const held = new Map<number, HeldPort>();
+  const created = new Map<number, string | null>();
   const queues = new Map<number, Promise<unknown>>();
   const listeners = new Set<MappingListener>();
   let gatewayPromise: Promise<Gateway | null> | null = null;
@@ -77,23 +84,38 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
   };
 
   const isOurs = (mapping: PortMapping, gateway: Gateway, port: number): boolean =>
-    mapping.internalAddress === gateway.localAddress &&
-    (mapping.description === MAPPING_DESCRIPTION || held.has(port));
+    pointsTo(mapping, gateway, port) &&
+    (mapping.description === MAPPING_DESCRIPTION || mapping.description === created.get(port));
 
   const establish = async (
     gateway: Gateway,
     port: number,
   ): Promise<{ state: PortMappingState; ours: boolean }> => {
     const existing = await gateway.findMapping(port);
-    if (existing && existing !== 'unreadable' && !isOurs(existing, gateway, port))
+    const readable = existing !== null && existing !== 'unreadable';
+    if (readable && !isOurs(existing, gateway, port)) {
+      created.delete(port);
       return { state: pointsTo(existing, gateway, port) ? 'open' : 'conflict', ours: false };
+    }
 
+    const mayExist = created.has(port) || readable;
+    if (!created.has(port)) created.set(port, MAPPING_DESCRIPTION);
     const state = await gateway.addMapping(port);
-    if (state !== 'open') return { state, ours: false };
-    const created = await gateway.findMapping(port);
-    const effective =
-      created === 'unreadable' || (created !== null && pointsTo(created, gateway, port));
-    return { state: effective ? 'open' : 'refused', ours: effective };
+    if (state !== 'open') {
+      if (!mayExist) created.delete(port);
+      return { state, ours: false };
+    }
+    const made = await gateway.findMapping(port);
+    if (made === 'unreadable') {
+      created.set(port, null);
+      return { state: 'open', ours: true };
+    }
+    if (made === null || !pointsTo(made, gateway, port)) {
+      created.delete(port);
+      return { state: 'refused', ours: false };
+    }
+    created.set(port, made.description);
+    return { state: 'open', ours: true };
   };
 
   const setHeldState = (port: number, entry: HeldPort, state: PortMappingState): void => {
@@ -120,6 +142,7 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
   const release = (port: number): void => {
     clearTimeout(held.get(port)?.timer);
     held.delete(port);
+    created.delete(port);
   };
 
   const openPort = (port: number): Promise<PortMappingState> =>
@@ -139,25 +162,30 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
     const mapping = await gateway.findMapping(port);
     if (mapping === null) return 'off';
     if (mapping === 'unreadable') {
-      if (held.has(port)) await gateway.removeMapping(port);
+      if (created.has(port)) await gateway.removeMapping(port);
       return 'off';
     }
     if (isOurs(mapping, gateway, port)) {
       await gateway.removeMapping(port);
+      const remaining = await gateway.findMapping(port);
+      if (remaining && remaining !== 'unreadable' && isOurs(remaining, gateway, port))
+        throw new Error(`router kept port ${port}`);
       return 'off';
     }
     return pointsTo(mapping, gateway, port) ? 'open' : 'off';
   };
 
-  const closePort = (port: number): Promise<PortMappingState> =>
+  const closePort = (port: number, record?: MappingRecord): Promise<PortMappingState> =>
     enqueue(port, async () => {
+      if (record && !created.has(port)) created.set(port, record.description);
       clearTimeout(held.get(port)?.timer);
       const state = await withGateway(gateway => removeOwnMapping(gateway, port)).catch(
         (error: unknown) => {
           throw new AppError('port-not-closed', { port }, { cause: error });
         },
       );
-      if (state === 'no-router' && held.has(port)) throw new AppError('port-not-closed', { port });
+      if (state === 'no-router' && created.has(port))
+        throw new AppError('port-not-closed', { port });
       release(port);
       return state === 'no-router' ? 'off' : state;
     });
@@ -166,8 +194,16 @@ export const createPortMapper = (options: PortMapperOptions = {}): PortMapper =>
     openPort,
     closePort,
 
+    recordOf(port): MappingRecord | null {
+      const description = created.get(port);
+      return description === undefined ? null : { port, description };
+    },
+
     async closeAllPorts(): Promise<void> {
-      await Promise.all([...held.keys()].map(closePort));
+      await Promise.allSettled(queues.values());
+      const outcomes = await Promise.allSettled([...created.keys()].map(port => closePort(port)));
+      const failure = outcomes.find(outcome => outcome.status === 'rejected');
+      if (failure) throw failure.reason as Error;
     },
 
     async readMapping(port): Promise<PortMappingState> {

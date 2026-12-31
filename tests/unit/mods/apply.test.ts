@@ -1,10 +1,16 @@
-import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, symlink, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
-import { applyPlan, listInstalled, type InstallPlan, type PlannedFile } from '@lib/mods';
-import { createContext, fabricJar, jar, planned, snapshot } from './fixtures';
+import {
+  applyPlan,
+  listInstalled,
+  recoverInterrupted,
+  type InstallPlan,
+  type PlannedFile,
+} from '@lib/mods';
+import { createContext, fabricJar, jar, planned, sha512, snapshot } from './fixtures';
 
 const responses = new Map<string, Buffer | 'hang'>();
 let server: Server;
@@ -171,14 +177,16 @@ test('程式在換檔途中被關閉時，下次讀取清單會放回舊檔', as
   await mkdir(join(staging, 'new'), { recursive: true });
   await mkdir(join(staging, 'old'));
   await rename(join(mods, 'same.jar'), join(staging, 'old', 'same.jar'));
-  await writeFile(join(mods, 'same.jar'), await fabricJar('same', { version: '2.0.0' }));
-  await writeFile(join(staging, 'new', '1.jar'), await fabricJar('pending', { version: '2.0.0' }));
+  const same = await fabricJar('same', { version: '2.0.0' });
+  const pending = await fabricJar('pending', { version: '2.0.0' });
+  await writeFile(join(mods, 'same.jar'), same);
+  await writeFile(join(staging, 'new', '1.jar'), pending);
   await writeFile(
     join(staging, 'journal.json'),
     JSON.stringify({
       added: [
-        { staged: '0.jar', file: 'same.jar' },
-        { staged: '1.jar', file: 'pending.jar' },
+        { staged: '0.jar', file: 'same.jar', sha512: sha512(same) },
+        { staged: '1.jar', file: 'pending.jar', sha512: sha512(pending) },
       ],
       replaced: ['same.jar', 'pending.jar'],
     }),
@@ -188,4 +196,105 @@ test('程式在換檔途中被關閉時，下次讀取清單會放回舊檔', as
     listInstalled(context, { lookUp: false }),
   ]);
   expect(await snapshot(context.serverDir)).toEqual(before);
+});
+
+test.each<[string, (user: Buffer) => string]>([
+  ['內容不是 JSON', () => '{"added":['],
+  ['欄位不對', () => JSON.stringify({ added: 'x', replaced: [] })],
+  [
+    '要求搬走伺服器外的檔案',
+    user =>
+      JSON.stringify({
+        added: [{ staged: '0.jar', file: '../../outside.jar', sha512: sha512(user) }],
+        replaced: [],
+      }),
+  ],
+  [
+    '暫存名稱指向別處',
+    user =>
+      JSON.stringify({
+        added: [{ staged: '../../server.jar', file: 'user.jar', sha512: sha512(user) }],
+        replaced: [],
+      }),
+  ],
+  ['放回的檔名指向別處', () => JSON.stringify({ added: [], replaced: ['..\\..\\outside.jar'] })],
+  [
+    '列出沒有放上去過的檔案',
+    () =>
+      JSON.stringify({
+        added: [{ staged: '0.jar', file: 'user.jar', sha512: '0'.repeat(128) }],
+        replaced: [],
+      }),
+  ],
+])('復原紀錄%s時，不刪除也不搬動任何模組，清單照常讀取', async (_name, journal) => {
+  const user = await fabricJar('user');
+  const context = await createContext('fabric', '1.21.8', { 'user.jar': user });
+  const serverDir = join(context.serverDir, 'server');
+  await mkdir(serverDir);
+  await rename(join(context.serverDir, 'mods'), join(serverDir, 'mods'));
+  const outside = join(context.serverDir, 'outside.jar');
+  await writeFile(outside, user);
+  await writeFile(join(serverDir, 'server.jar'), 'jar');
+  const before = await snapshot(context.serverDir);
+  const staging = join(serverDir, '.worldstead-mods');
+  await mkdir(join(staging, 'old'), { recursive: true });
+  await writeFile(join(staging, 'journal.json'), journal(user));
+
+  const inner = { ...context, serverDir };
+  await recoverInterrupted(inner);
+  expect((await listInstalled(inner, { lookUp: false })).mods.map(mod => mod.file)).toEqual([
+    'user.jar',
+  ]);
+  expect(await snapshot(context.serverDir)).toMatchObject(before);
+});
+
+test('復原時原位置已經有別的檔案，兩份都保留，之後仍可安裝', async () => {
+  const context = await createContext('fabric', '1.21.8', { 'same.jar': await fabricJar('newer') });
+  const staging = join(context.serverDir, '.worldstead-mods');
+  await mkdir(join(staging, 'old'), { recursive: true });
+  await writeFile(join(staging, 'old', 'same.jar'), 'original');
+  await writeFile(
+    join(staging, 'journal.json'),
+    JSON.stringify({ added: [], replaced: ['same.jar'] }),
+  );
+  await recoverInterrupted(context);
+  await applyPlan(context, plan(serve('later.jar', await fabricJar('later'))));
+  const folder = (await readdir(context.serverDir)).find(name => name.startsWith('.worldstead'));
+  expect(await readFile(join(context.serverDir, folder ?? '', 'old', 'same.jar'), 'utf8')).toBe(
+    'original',
+  );
+  expect((await listInstalled(context, { lookUp: false })).mods.map(mod => mod.file)).toEqual([
+    'later.jar',
+    'same.jar',
+  ]);
+});
+
+test('暫存資料夾是連到別處的捷徑時，不碰另一邊的檔案', async () => {
+  const context = await createContext('fabric', '1.21.8', { 'user.jar': await fabricJar('user') });
+  const elsewhere = await createContext('fabric', '1.21.8', { 'theirs.jar': 'theirs' });
+  const staging = join(context.serverDir, '.worldstead-mods');
+  await mkdir(staging);
+  await symlink(join(elsewhere.serverDir, 'mods'), join(staging, 'old'), 'junction');
+  await writeFile(
+    join(staging, 'journal.json'),
+    JSON.stringify({ added: [], replaced: ['theirs.jar'] }),
+  );
+  const before = await snapshot(elsewhere.serverDir);
+  await recoverInterrupted(context);
+  expect(await snapshot(elsewhere.serverDir)).toEqual(before);
+});
+
+test('Paper 外掛缺少必要相依時不會裝上，也不影響原本的外掛', async () => {
+  const context = await createContext('paper', '1.21.8', {
+    'base.jar': await jar({ 'plugin.yml': 'name: Base\nversion: 1\n' }),
+  });
+  const before = await snapshot(context.serverDir);
+  const needy = await jar({ 'plugin.yml': 'name: Needy\nversion: 1\ndepend: [Vault]\n' });
+  await expect(applyPlan(context, plan(serve('needy.jar', needy)))).rejects.toMatchObject({
+    code: 'mod-dependency-missing',
+    params: { name: 'Needy', missing: 'Vault' },
+  });
+  expect(await snapshot(context.serverDir)).toEqual(before);
+  const fine = await jar({ 'plugin.yml': 'name: Fine\nversion: 1\ndepend: [Base]\n' });
+  expect(await applyPlan(context, plan(serve('fine.jar', fine)))).toEqual(['fine.jar']);
 });

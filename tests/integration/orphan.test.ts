@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { exists } from '@lib/files';
 import { readCommand } from '@lib/launchScript';
-import { isStillRunning } from '@lib/processes';
+import { isJavaRunning } from '@lib/processes';
 import { readSession, sessionFile } from '@lib/session';
 import { buildGuard } from '../helpers/guard';
 import { openWorkspace } from '../helpers/workspace';
@@ -76,7 +76,7 @@ test('管理程式當掉後重開，會等伺服器存檔停止再接手', async
 
 test('連守護程式都被結束時，說明可能沒存到檔', async () => {
   const { root, id, session } = await abandon(25742, true);
-  await expect.poll(() => isStillRunning(session.javaPid, session.startedAt)).toBe(false);
+  await expect.poll(() => isJavaRunning(session)).toBe(false);
   const { manager } = await openWorkspace(guard, root);
   await manager.scan();
   const server = manager.get(id);
@@ -87,19 +87,20 @@ test('連守護程式都被結束時，說明可能沒存到檔', async () => {
 test('接手時伺服器遲遲不停，可以強制結束', async () => {
   const { manager, servers } = await openWorkspace(guard);
   const stuck = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
-  const directory = await fakeServer(servers, { javaPid: stuck.pid!, startedAt: Date.now() });
+  const record = { guardPid: 0, javaPid: stuck.pid!, startedAt: Date.now() };
+  const directory = await fakeServer(servers, record);
   await manager.scan();
   const server = manager.get(FAKE);
   expect(server.state).toBe('stopping');
   await manager.kill(FAKE);
   expect(server.state).toBe('stopped');
-  expect(isStillRunning(stuck.pid!, Date.now())).toBe(false);
+  expect(isJavaRunning(record)).toBe(false);
   expect(await exists(sessionFile(directory))).toBe(false);
 }, 30_000);
 
 test('斷電後重開機，舊的程序編號被別人用走也不會誤判', async () => {
   const { manager, servers } = await openWorkspace(guard);
-  const startedAt = Date.now() - 3 * 24 * 60 * 60_000;
+  const startedAt = Date.now() - 60 * 60_000;
   await fakeServer(servers, { javaPid: process.pid, startedAt });
   await manager.scan();
   const server = manager.get(FAKE);

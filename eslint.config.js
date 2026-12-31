@@ -1,10 +1,64 @@
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import reactHooks from 'eslint-plugin-react-hooks';
 import tseslint from 'typescript-eslint';
 
-const layer = (files, forbidden, message) => ({
-  files,
-  rules: { 'no-restricted-imports': ['error', { patterns: [{ group: forbidden, message }] }] },
-});
+const SOURCE = join(import.meta.dirname, 'src');
+
+const CHINESE_LITERALS = [
+  {
+    selector: 'Literal[value=/[\\u4e00-\\u9fff]/]',
+    message: '介面文字請放進 src/shared/i18n',
+  },
+  {
+    selector: 'TemplateElement[value.raw=/[\\u4e00-\\u9fff]/]',
+    message: '介面文字請放進 src/shared/i18n',
+  },
+  {
+    selector: 'JSXText[value=/[\\u4e00-\\u9fff]/]',
+    message: '介面文字請放進 src/shared/i18n',
+  },
+];
+
+const LAYERS = {
+  shared: [],
+  lib: ['shared', 'guard', 'node:'],
+  guard: ['shared', 'lib', 'node:'],
+  map: ['shared', 'lib', 'node:'],
+  preload: ['shared', 'electron'],
+  renderer: ['shared'],
+};
+
+const layerOf = (file, specifier) => {
+  if (specifier === 'electron' || specifier.startsWith('electron/')) return 'electron';
+  if (specifier.startsWith('node:')) return 'node:';
+  const alias = /^@(shared|lib)(?:\/|$)/.exec(specifier);
+  if (alias) return alias[1];
+  if (!specifier.startsWith('.')) return null;
+  const [layer] = relative(SOURCE, resolve(dirname(file), specifier)).split(sep);
+  return layer;
+};
+
+const layersRule = {
+  meta: { type: 'problem', messages: { crossed: '{{from}} 不可以引用 {{to}}' }, schema: [] },
+  create(context) {
+    const [from] = relative(SOURCE, context.filename).split(sep);
+    const allowed = LAYERS[from];
+    if (!allowed) return {};
+    const check = source => {
+      if (typeof source?.value !== 'string') return;
+      const to = layerOf(context.filename, source.value);
+      if (to !== null && to !== from && !allowed.includes(to))
+        context.report({ node: source, messageId: 'crossed', data: { from, to } });
+    };
+    return {
+      ImportDeclaration: node => check(node.source),
+      ExportNamedDeclaration: node => check(node.source),
+      ExportAllDeclaration: node => check(node.source),
+      ImportExpression: node => check(node.source),
+      TSImportType: node => check(node.source ?? node.argument?.literal),
+    };
+  },
+};
 
 export default tseslint.config(
   {
@@ -47,38 +101,14 @@ export default tseslint.config(
     files: ['src/**/*.{ts,tsx}'],
     ignores: ['src/shared/i18n/**'],
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: 'Literal[value=/[\\u4e00-\\u9fff]/]',
-          message: '介面文字請放進 src/shared/i18n',
-        },
-        {
-          selector: 'TemplateElement[value.raw=/[\\u4e00-\\u9fff]/]',
-          message: '介面文字請放進 src/shared/i18n',
-        },
-        {
-          selector: 'JSXText[value=/[\\u4e00-\\u9fff]/]',
-          message: '介面文字請放進 src/shared/i18n',
-        },
-      ],
+      'no-restricted-syntax': ['error', ...CHINESE_LITERALS],
     },
   },
-  layer(
-    ['src/shared/**'],
-    ['electron', 'node:*', '**/main/**', '**/renderer/**', '@lib/*'],
-    'shared 只能放純資料與型別',
-  ),
-  layer(
-    ['src/lib/**'],
-    ['electron', '**/main/**', '**/renderer/**'],
-    'lib 不可依賴 Electron 或上層',
-  ),
-  layer(
-    ['src/renderer/**'],
-    ['electron', 'node:*', '**/main/**', '@lib/*'],
-    '渲染端只能透過 window.worldstead 溝通',
-  ),
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    plugins: { project: { rules: { layers: layersRule } } },
+    rules: { 'project/layers': 'error' },
+  },
   {
     files: ['src/renderer/**/*.{ts,tsx}'],
     plugins: { 'react-hooks': reactHooks },

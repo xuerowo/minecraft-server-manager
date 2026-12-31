@@ -1,16 +1,26 @@
-import { Eye } from 'lucide-react';
-import { useEffect, useLayoutEffect, useState } from 'react';
-import type { MapPlayer, MapView, ServerSummary } from '@shared/types';
+import { Eye, Map as MapIcon } from 'lucide-react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { AppError } from '@shared/errors';
+import type { MapView, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
 import { attempt, showError } from '../../lib/store';
-import { Button, classes } from '../../ui/controls';
+import { Button, classes, IconButton } from '../../ui/controls';
 import { Explorer } from './Explorer';
-import { cameraFromCover, toScreen, type Size } from './geometry';
+import {
+  cameraFromCover,
+  dragged,
+  toScreen,
+  wheeled,
+  type Move,
+  type Point,
+  type Size,
+} from './geometry';
+import { useMapView, usePlayers } from './hooks';
 import css from './Stage.module.css';
 
-const REFRESH_MS = 30_000;
-const SETTLE_MS = 1_500;
+const POLLING = { delay: 1_500, interval: 30_000 };
+const DRAG_START = 4;
 
 const useWindowSize = (): Size => {
   const [size, setSize] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
@@ -22,90 +32,103 @@ const useWindowSize = (): Size => {
   return size;
 };
 
-const OnlineMarkers = ({ server, view }: { server: ServerSummary; view: MapView }) => {
+const OnlineMarkers = ({ server, view }: { server: ServerSummary; view: MapView | null }) => {
   const size = useWindowSize();
-  const [players, setPlayers] = useState<MapPlayer[]>([]);
-  const names = server.players.map(player => player.name).join();
-
-  useEffect(() => {
-    let active = true;
-    const refresh = (): void => {
-      call('map.players', { id: server.id }).then(
-        list =>
-          active &&
-          setPlayers(list.filter(player => player.live && player.dimension === 'overworld')),
-        () => undefined,
-      );
-    };
-    const first = setTimeout(refresh, SETTLE_MS);
-    const timer = setInterval(refresh, REFRESH_MS);
-    return () => {
-      active = false;
-      clearTimeout(first);
-      clearInterval(timer);
-    };
-  }, [server.id, names]);
+  const [openedAt] = useState(() => Date.now());
+  const [landed, setLanded] = useState<string[]>([]);
+  const online = new Map(server.players.map(player => [player.name, player.since]));
+  const located = usePlayers(server.id, [...online.keys()].join(), POLLING);
+  if (!view) return null;
 
   const camera = cameraFromCover(view.coverCenter, size);
-  return players.map(player => {
+  return located.map(player => {
+    const since = online.get(player.name);
+    if (since === undefined || !player.live || player.dimension !== 'overworld') return null;
     const spot = toScreen(camera, size, player.x, player.z);
     const inside =
       spot.left > 300 &&
       spot.left < size.width - 40 &&
       spot.top > 90 &&
       spot.top < size.height - 360;
+    const visit = `${player.name} ${since}`;
+    const dropping = since > openedAt && !landed.includes(visit);
     return (
       inside && (
         <div key={player.name} className={css.marker} style={spot}>
-          <span className={css.dropping}>{player.name}</span>
+          <span
+            className={classes(dropping && css.dropping)}
+            onAnimationEnd={() => setLanded(list => [...list, visit])}
+          >
+            {player.name}
+          </span>
         </div>
       )
     );
   });
 };
 
-export const Stage = (props: {
+interface StageProps {
   server: ServerSummary | undefined;
-  solid: boolean;
   exploring: boolean;
   onExplore: (exploring: boolean) => void;
-}) => {
-  const { server, solid, exploring, onExplore } = props;
+}
+
+const Scenery = ({ server, exploring, onExplore }: StageProps) => {
   const t = useText();
-  const [loaded, setLoaded] = useState<{ key: string; view: MapView } | null>(null);
-  const [grab, setGrab] = useState<{ x: number; y: number } | null>(null);
-  const id = server?.id;
   const cover = server?.cover;
-  const explorable = server !== undefined && server.hasWorld && !cover?.veiled && !solid;
+  const open = server !== undefined && server.hasWorld && !cover?.veiled;
+  const [moves, setMoves] = useState<Move[] | null>(null);
+  const hold = useRef<Point | null>(null);
+  const entrance = useRef<HTMLButtonElement>(null);
+  const explored = useRef(false);
+  const { known, fresh, reload } = useMapView(
+    open ? server.id : undefined,
+    cover?.url ?? '',
+    error => {
+      if (exploring || moves) showError(error);
+      setMoves(null);
+    },
+  );
+  const view = known?.view ?? null;
+  const explorable = open && !(fresh && !view);
 
-  const key = id && explorable ? `${id} ${cover?.url ?? ''}` : '';
-  const view = loaded?.key === key ? loaded.view : null;
-
-  useEffect(() => {
-    if (!id || !key) return;
-    let active = true;
-    call('map.view', { id }).then(
-      value => active && setLoaded({ key, view: value }),
-      () => undefined,
-    );
-    return () => {
-      active = false;
-    };
-  }, [id, key]);
-
-  if (solid) return <div className={css.solid} />;
-
-  const asleep = server?.state === 'stopped';
-  const enter = (at: { x: number; y: number } | null): void => {
-    if (!explorable) return;
-    if (!view) {
-      if (id) call('map.view', { id }).then(value => setLoaded({ key, view: value }), showError);
-      return;
-    }
-    setGrab(at);
-    onExplore(true);
+  const enter = (move?: Move): void => {
+    if (!moves && !fresh) reload();
+    setMoves(list => [...(list ?? []), ...(move ? [move] : [])]);
+  };
+  const leave = (): void => {
+    setMoves(null);
+    onExplore(false);
   };
 
+  if (moves && !open) setMoves(null);
+
+  const settle = useEffectEvent(() => {
+    if (exploring && !view) {
+      if (!server?.hasWorld) showError(new AppError('map-no-terrain'));
+      onExplore(false);
+    } else if (moves && fresh && view && !exploring) onExplore(true);
+  });
+  useEffect(() => settle(), [exploring, view, fresh, moves]);
+
+  useEffect(() => {
+    if (!exploring && explored.current) entrance.current?.focus();
+    explored.current = exploring;
+  }, [exploring]);
+
+  useEffect(() => {
+    const release = (): void => {
+      hold.current = null;
+    };
+    window.addEventListener('pointerup', release);
+    window.addEventListener('pointercancel', release);
+    return () => {
+      window.removeEventListener('pointerup', release);
+      window.removeEventListener('pointercancel', release);
+    };
+  }, []);
+
+  const asleep = server?.state !== 'running';
   return (
     <div className={classes(css.stage, exploring && css.exploring)}>
       {cover?.url ? (
@@ -123,19 +146,43 @@ export const Stage = (props: {
         <div
           className={css.surface}
           title={t('explore.hint')}
-          onPointerMove={event => {
-            const dragged = event.buttons === 1 && Math.hypot(event.movementX, event.movementY) > 0;
-            if (dragged) enter({ x: event.clientX, y: event.clientY });
+          aria-busy={moves !== null}
+          onPointerDown={event => {
+            if (event.button === 0) hold.current = { x: event.clientX, y: event.clientY };
           }}
-          onWheel={() => enter(null)}
+          onPointerMove={event => {
+            const from = hold.current;
+            const to = { x: event.clientX, y: event.clientY };
+            if (!from || (!moves && Math.hypot(to.x - from.x, to.y - from.y) < DRAG_START)) return;
+            hold.current = to;
+            enter(dragged(from, to));
+          }}
+          onWheel={event => enter(wheeled(event.deltaY, event.clientX, event.clientY))}
         />
       )}
-      {exploring && server && view && (
-        <Explorer server={server} view={view} grab={grab} onClose={() => onExplore(false)} />
+      {exploring && server && known && view && (
+        <Explorer
+          server={server}
+          view={view}
+          cover={cover?.origin === 'map' ? known.cover : ''}
+          moves={moves ?? []}
+          holdRef={hold}
+          onClose={leave}
+        />
       )}
       <div className={css.shade} />
-      {!exploring && server && view && !cover?.veiled && server.players.length > 0 && (
-        <OnlineMarkers server={server} view={view} />
+      {!exploring && server && !cover?.veiled && (
+        <OnlineMarkers server={server} view={fresh ? view : null} />
+      )}
+      {!exploring && explorable && (
+        <IconButton
+          ref={entrance}
+          icon={MapIcon}
+          label={t('explore.enter')}
+          className={css.entrance}
+          aria-busy={moves !== null}
+          onClick={() => enter()}
+        />
       )}
       {server && cover?.veiled && (
         <div className={css.reveal}>
@@ -152,3 +199,6 @@ export const Stage = (props: {
     </div>
   );
 };
+
+export const Stage = ({ solid, ...rest }: StageProps & { solid: boolean }) =>
+  solid ? <div className={css.solid} /> : <Scenery key={rest.server?.id} {...rest} />;

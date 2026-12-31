@@ -6,10 +6,18 @@ import { AppError } from '@shared/errors';
 import { exists, readTextIfExists, removeTree, renameWithRetry, writeFileAtomic } from './files';
 import { META_DIR } from './layout';
 
+const isInnerPath = (path: string): boolean => {
+  const parts = path.split(/[\\/]/);
+  return (
+    parts[0] !== META_DIR &&
+    parts.every(part => part !== '' && part !== '.' && part !== '..' && !part.includes(':'))
+  );
+};
+
 const journalSchema = z.object({
-  id: z.string(),
+  id: z.uuid(),
   committed: z.boolean(),
-  targets: z.array(z.string()),
+  targets: z.array(z.object({ path: z.string().refine(isInnerPath), existed: z.boolean() })),
 });
 
 type Journal = z.infer<typeof journalSchema>;
@@ -18,25 +26,36 @@ const journalPath = (root: string): string => join(root, META_DIR, 'swap.json');
 const stagePath = (root: string, id: string): string => join(root, META_DIR, `new-${id}`);
 const asidePath = (root: string, id: string): string => join(root, META_DIR, `old-${id}`);
 
-const rollBack = async (root: string, journal: Journal): Promise<void> => {
-  const aside = asidePath(root, journal.id);
-  for (const target of journal.targets) {
-    const live = join(root, target);
-    const kept = join(aside, target);
-    if (!(await exists(kept))) {
-      if (await exists(`${kept}.absent`)) await removeTree(live);
-      continue;
-    }
-    await removeTree(live);
-    await mkdir(dirname(live), { recursive: true });
-    await renameWithRetry(kept, live);
+const readJournal = async (root: string): Promise<Journal | null> => {
+  const text = await readTextIfExists(journalPath(root));
+  if (text === null) return null;
+  try {
+    return journalSchema.parse(JSON.parse(text));
+  } catch (error) {
+    throw new AppError('swap-record-damaged', { folder: join(root, META_DIR) }, { cause: error });
   }
 };
 
-const discard = async (root: string, id: string): Promise<void> => {
+const rollBack = async (root: string, { id, targets }: Journal): Promise<void> => {
+  const aside = asidePath(root, id);
+  try {
+    for (const { path, existed } of targets) {
+      const live = join(root, path);
+      const kept = join(aside, path);
+      if (existed && !(await exists(kept))) continue;
+      await removeTree(live);
+      if (!existed) continue;
+      await mkdir(dirname(live), { recursive: true });
+      await renameWithRetry(kept, live);
+    }
+  } catch (error) {
+    throw new AppError('swap-incomplete', { folder: aside }, { cause: error });
+  }
   await removeTree(journalPath(root));
-  await Promise.all([removeTree(stagePath(root, id)), removeTree(asidePath(root, id))]);
 };
+
+const cleanUp = (root: string, id: string): Promise<unknown> =>
+  Promise.allSettled([removeTree(stagePath(root, id)), removeTree(asidePath(root, id))]);
 
 export class Swap {
   readonly stage: string;
@@ -50,44 +69,52 @@ export class Swap {
     return mkdir(this.stage, { recursive: true });
   }
 
-  async apply(
-    targets: string[],
-    verify: () => Promise<void> = () => Promise.resolve(),
-  ): Promise<void> {
-    const journal: Journal = { id: this.id, committed: false, targets };
+  async apply(paths: string[]): Promise<void> {
+    const unsafe = paths.find(path => !isInnerPath(path));
+    if (unsafe !== undefined) throw new AppError('archive-unsafe', { file: unsafe });
+    if (await exists(journalPath(this.root)))
+      throw new AppError('swap-incomplete', { folder: join(this.root, META_DIR) });
+    const journal: Journal = {
+      id: this.id,
+      committed: false,
+      targets: await Promise.all(
+        paths.map(async path => ({ path, existed: await exists(join(this.root, path)) })),
+      ),
+    };
     const aside = asidePath(this.root, this.id);
     await mkdir(aside, { recursive: true });
     await writeFileAtomic(journalPath(this.root), JSON.stringify(journal));
     try {
-      for (const target of targets) {
-        const live = join(this.root, target);
-        const kept = join(aside, target);
-        const incoming = join(this.stage, target);
-        await mkdir(dirname(kept), { recursive: true });
-        if (await exists(live)) await renameWithRetry(live, kept);
-        else await writeFileAtomic(`${kept}.absent`, '');
+      for (const { path, existed } of journal.targets) {
+        const live = join(this.root, path);
+        const kept = join(aside, path);
+        const incoming = join(this.stage, path);
+        if (existed) {
+          await mkdir(dirname(kept), { recursive: true });
+          await renameWithRetry(live, kept);
+        }
         if (await exists(incoming)) {
           await mkdir(dirname(live), { recursive: true });
           await renameWithRetry(incoming, live);
         }
       }
-      await verify();
       await writeFileAtomic(
         journalPath(this.root),
         JSON.stringify({ ...journal, committed: true }),
       );
     } catch (error) {
       await rollBack(this.root, journal);
-      await discard(this.root, this.id);
+      await cleanUp(this.root, this.id);
       throw error instanceof AppError
         ? error
         : new AppError('restore-rolled-back', {}, { cause: error });
     }
-    await discard(this.root, this.id);
+    await cleanUp(this.root, this.id);
+    await removeTree(journalPath(this.root));
   }
 
-  discard(): Promise<void> {
-    return discard(this.root, this.id);
+  async discardStage(): Promise<void> {
+    await Promise.allSettled([removeTree(this.stage)]);
   }
 }
 
@@ -96,15 +123,11 @@ export const recoverInterruptedSwap = async (
 ): Promise<'none' | 'rolled-back' | 'completed'> => {
   const meta = join(root, META_DIR);
   if (!(await exists(meta))) return 'none';
-  const text = await readTextIfExists(journalPath(root));
-  let outcome: 'none' | 'rolled-back' | 'completed' = 'none';
-  if (text !== null) {
-    const journal = journalSchema.parse(JSON.parse(text));
-    if (!journal.committed) await rollBack(root, journal);
-    await discard(root, journal.id);
-    outcome = journal.committed ? 'completed' : 'rolled-back';
-  }
+  const journal = await readJournal(root);
+  if (journal && !journal.committed) await rollBack(root, journal);
   const leftovers = (await readdir(meta)).filter(name => /^(new|old)-[0-9a-f-]{36}$/.test(name));
-  await Promise.all(leftovers.map(name => removeTree(join(meta, name))));
-  return outcome;
+  await Promise.allSettled(leftovers.map(name => removeTree(join(meta, name))));
+  if (journal?.committed) await removeTree(journalPath(root));
+  if (!journal) return 'none';
+  return journal.committed ? 'completed' : 'rolled-back';
 };

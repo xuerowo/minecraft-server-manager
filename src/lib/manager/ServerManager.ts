@@ -1,36 +1,43 @@
 import { EventEmitter } from 'node:events';
 import { mkdir, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
-import { AppError } from '@shared/errors';
+import { basename, join } from 'node:path';
+import { AppError, toErrorInfo } from '@shared/errors';
 import type {
   ConsoleLine,
   CoverInfo,
-  JavaStatus,
   LastExit,
+  LaunchInfo,
   LaunchSettings,
   MetricSample,
   ServerEvent,
   ServerOptions,
   ServerSummary,
+  TaskKind,
 } from '@shared/types';
 import { javaFor } from '../catalog';
 import { exists, isDirectory, removeTree, writeFileAtomic } from '../files';
 import { probeJava, realExecutable, type JavaStore } from '../java';
 import {
   applyLaunchSettings,
+  DEFAULT_COMMAND,
+  programOption,
   readCommand,
+  SCRIPT_NAME,
+  setScriptAside,
   toLaunchSettings,
   writeCommand,
   type LaunchCommand,
 } from '../launchScript';
 import { recoverInterrupted } from '../mods';
+import { assertWorldName } from '../layout';
 import { isPortFree, suggestPort } from '../ports';
+import type { SessionRecord } from '../../guard/protocol';
 import type { GuardLauncher } from '../serverProcess';
-import { endProcessTree, isStillRunning } from '../processes';
+import { endProcessTree, isGuardRunning, isJavaRunning } from '../processes';
 import { clearSession, readSession } from '../session';
 import { recoverInterruptedSwap } from '../swap';
 import { atLeast, compareVersions, isReleaseId, recommendedJava } from '../version';
-import { readLevel, type LevelInfo } from '../world/level';
+import { isWorldLocked, readLevel, type LevelInfo } from '../world/level';
 import { ManagedServer, type ServerFacts } from './ManagedServer';
 import { MetaStore } from './meta';
 import { TaskRunner, type TaskContext } from './tasks';
@@ -40,10 +47,13 @@ const RESTART_LIMIT = 3;
 const RESTART_DELAY_MS = 5_000;
 const ORPHAN_POLL_MS = 1_000;
 const IDLE_CHECK_MS = 30_000;
+const WORLD_LOCK_SINCE = '1.16';
+const STAGING_FOLDER = /^\.worldstead-new-[0-9a-f-]{36}$/;
 
 export const STAGING_PREFIX = '.worldstead-new-';
 
 export interface ManagerDependencies {
+  machine: string;
   guard: GuardLauncher;
   java: JavaStore;
   trash: (path: string) => Promise<void>;
@@ -58,8 +68,10 @@ interface Events {
   lines: [string, ConsoleLine[]];
   event: [string, ServerEvent];
   metric: [string, MetricSample];
+  scanned: [ManagedServer];
   exit: [ManagedServer, LastExit];
   'stop-slow': [string];
+  fault: [string, unknown];
 }
 
 export class ServerManager extends EventEmitter<Events> {
@@ -67,7 +79,11 @@ export class ServerManager extends EventEmitter<Events> {
   private readonly servers = new Map<string, ManagedServer>();
   private readonly restarts = new Map<string, number[]>();
   private readonly restartTimers = new Map<string, NodeJS.Timeout>();
-  private readonly startingUp = new Set<string>();
+  private readonly reserved = new Set<string>();
+  private readonly launching = new Set<string>();
+  private readonly restarting = new Set<string>();
+  private readonly edits = new Map<string, Promise<unknown>>();
+  private readonly removalSteps: ((server: ManagedServer) => Promise<void>)[] = [];
   private scanning: Promise<void> = Promise.resolve();
 
   constructor(
@@ -92,23 +108,108 @@ export class ServerManager extends EventEmitter<Events> {
         Date.now() - server.emptySince < idleStopMinutes * 60_000
       )
         continue;
-      void this.stop(server.id);
+      this.stop(server.id).catch((error: unknown) => this.emit('fault', 'idle-stop', error));
     }
+  }
+
+  isBusy(): boolean {
+    return this.anyActive() || this.reserved.size > 0 || this.tasks.list().length > 0;
+  }
+
+  isRestarting(id: string): boolean {
+    return this.restarting.has(id);
+  }
+
+  beforeRemoval(step: (server: ManagedServer) => Promise<void>): void {
+    this.removalSteps.push(step);
+  }
+
+  assertIdle(server: ManagedServer): void {
+    if (server.state !== 'stopped') throw new AppError('server-running');
+    if (this.reserved.has(server.id) || this.tasks.forServer(server.id))
+      throw new AppError('server-busy');
+  }
+
+  async reserve<T>(id: string, work: (server: ManagedServer) => Promise<T>): Promise<T> {
+    const server = this.get(id);
+    this.assertIdle(server);
+    this.reserved.add(id);
+    try {
+      await this.edits.get(id);
+      await this.settleFiles(server);
+      return await work(server);
+    } finally {
+      this.reserved.delete(id);
+    }
+  }
+
+  exclusive<T>(
+    kind: TaskKind,
+    id: string,
+    work: (server: ManagedServer, context: TaskContext) => Promise<T>,
+    name?: string,
+  ): Promise<T> {
+    return this.reserve(id, server =>
+      this.tasks.run(kind, id, context => work(server, context), name),
+    );
+  }
+
+  async edit<T>(id: string, work: (server: ManagedServer) => Promise<T>): Promise<T> {
+    const server = this.get(id);
+    if (this.reserved.has(id)) throw new AppError('server-busy');
+    const turn = (this.edits.get(id) ?? Promise.resolve()).then(() => work(server));
+    this.edits.set(
+      id,
+      turn.catch(() => undefined),
+    );
+    return turn;
+  }
+
+  private async settleFiles(server: ManagedServer): Promise<void> {
+    await server.refreshFacts();
+    const { facts, directory } = server;
+    const { version, port, worldName } = facts;
+    assertWorldName(worldName);
+    if (await isWorldLocked(server.worldDirectory)) throw new AppError('running-elsewhere');
+    const locksWorld = isReleaseId(version) && atLeast(version, WORLD_LOCK_SINCE);
+    if (!locksWorld && facts.hasWorld && !this.portOwner(server) && !(await isPortFree(port)))
+      throw new AppError('port-in-use', { port });
+    const recovered = await recoverInterruptedSwap(directory);
+    if (recovered !== 'none') await server.refreshFacts();
+    await this.recoverMods(directory, server.facts);
+  }
+
+  private portOwner(server: ManagedServer): ManagedServer | undefined {
+    return this.all().find(
+      other =>
+        other !== server && other.state !== 'stopped' && other.facts.port === server.facts.port,
+    );
   }
 
   async startMarked(): Promise<void> {
     for (const server of this.all()) {
       if (!server.meta.options.startWithApp || server.state !== 'stopped') continue;
-      await this.start(server.id).catch((error: unknown) => {
-        server.record('crashed', { cause: error instanceof AppError ? error.code : 'unknown' });
-      });
+      await this.start(server.id).catch((error: unknown) => this.reportFailedStart(server, error));
     }
   }
 
-  async acceptEula(id: string): Promise<void> {
+  private reportFailedStart(server: ManagedServer, error: unknown): void {
+    const { code, params } = toErrorInfo(error);
+    server.record('start-failed', { ...params, code });
+    this.emit('fault', 'start', error);
+  }
+
+  async dismissExit(id: string): Promise<void> {
     const server = this.get(id);
-    await writeFileAtomic(join(server.directory, 'eula.txt'), 'eula=true\r\n');
-    await server.refreshFacts();
+    await server.meta.forgetExit();
+    this.publish(server);
+  }
+
+  async acceptEula(id: string): Promise<void> {
+    await this.edit(id, async server => {
+      await writeFileAtomic(join(server.directory, 'eula.txt'), 'eula=true\r\n');
+      await server.refreshFacts();
+    });
   }
 
   get directory(): string {
@@ -149,13 +250,13 @@ export class ServerManager extends EventEmitter<Events> {
       ...(server.startedAt === undefined ? {} : { startedAt: server.startedAt }),
       ...(server.readyAt === undefined ? {} : { readyAt: server.readyAt }),
       ...(lastPlayed === undefined ? {} : { lastPlayed }),
-      ...(lastExit === undefined || server.state !== 'stopped' ? {} : { lastExit }),
+      ...(lastExit === undefined ? {} : { lastExit }),
       ...(task ? { task } : {}),
     };
   }
 
   async settled(): Promise<ServerSummary[]> {
-    await this.scanning.catch(() => undefined);
+    await this.scanning;
     return this.list();
   }
 
@@ -180,7 +281,8 @@ export class ServerManager extends EventEmitter<Events> {
   }
 
   async relocate(root: string): Promise<void> {
-    if (this.anyActive() || this.tasks.list().length > 0) throw new AppError('servers-active');
+    if (this.isBusy()) throw new AppError('servers-active');
+    for (const id of [...this.restartTimers.keys()]) this.cancelRestart(id);
     this.root = root;
     for (const id of [...this.servers.keys()]) this.forget(id);
     await this.scan();
@@ -208,11 +310,18 @@ export class ServerManager extends EventEmitter<Events> {
     const present = new Set<string>();
     await Promise.all(
       folders.map(async ({ name }) => {
-        if (name.startsWith(STAGING_PREFIX)) {
-          if (!this.tasks.isRunning('create', 'import')) await removeTree(join(this.root, name));
+        if (STAGING_FOLDER.test(name)) {
+          if (!this.tasks.isRunning('create', 'import'))
+            await removeTree(join(this.root, name)).catch((error: unknown) =>
+              this.emit('fault', 'scan', error),
+            );
           return;
         }
-        if (await this.adopt(name)) present.add(name);
+        const adopted = await this.adopt(name).catch((error: unknown) => {
+          this.emit('fault', 'scan', error);
+          return this.servers.has(name);
+        });
+        if (adopted) present.add(name);
       }),
     );
     for (const server of this.all()) {
@@ -224,14 +333,25 @@ export class ServerManager extends EventEmitter<Events> {
     const known = this.servers.get(id);
     if (known) {
       if (known.state === 'stopped' && !this.tasks.forServer(id)) await known.refreshFacts();
+      this.emit('scanned', known);
       return isDirectory(known.directory);
     }
     const directory = join(this.root, id);
-    const swap = await recoverInterruptedSwap(directory);
+    const session = await readSession(directory);
+    const orphaned =
+      session !== null &&
+      session.endedAt === null &&
+      (isGuardRunning(session) || isJavaRunning(session));
+    const swap = orphaned
+      ? 'none'
+      : await recoverInterruptedSwap(directory).catch((error: unknown) => {
+          this.emit('fault', 'recover', error);
+          return 'failed' as const;
+        });
     const facts = await ManagedServer.readFacts(id, directory);
-    if (facts.kind === 'unknown' && facts.jar === null) return false;
-    await this.recoverMods(directory, facts);
-    const server = new ManagedServer(id, directory, await MetaStore.load(directory), facts);
+    if (facts.kind === 'unknown' && facts.jar === null && swap !== 'failed') return false;
+    const meta = await MetaStore.load(directory, this.dependencies.machine);
+    const server = new ManagedServer(id, directory, meta, facts);
     if (server.meta.data.lastPlayed === undefined && facts.hasWorld) {
       const level = await readLevel(server.worldDirectory).catch(() => null);
       if (level?.lastPlayed) await server.meta.update({ lastPlayed: level.lastPlayed });
@@ -240,8 +360,10 @@ export class ServerManager extends EventEmitter<Events> {
     this.connect(server);
     this.servers.set(id, server);
     if (swap === 'rolled-back') server.record('restored', { interrupted: 1 });
-    await this.settleOrphan(server);
+    if (session && orphaned) this.followOrphan(server, session);
+    else if (session) await this.concludeOrphan(server, session);
     this.publish(server);
+    this.emit('scanned', server);
     return true;
   }
 
@@ -256,66 +378,55 @@ export class ServerManager extends EventEmitter<Events> {
     server.on('event', event => this.emit('event', server.id, event));
     server.on('metric', sample => this.emit('metric', server.id, sample));
     server.on('stop-slow', () => this.emit('stop-slow', server.id));
+    server.on('fault', error => this.emit('fault', 'server', error));
     server.on('exit', exit => {
       this.emit('exit', server, exit);
       this.considerRestart(server, exit);
     });
   }
 
-  private async settleOrphan(server: ManagedServer): Promise<void> {
-    const session = await readSession(server.directory);
-    if (!session) return;
-    const conclude = async (): Promise<void> => {
-      const final = (await readSession(server.directory)) ?? session;
-      const interrupted = final.managerLost || final.endedAt === null;
-      if (interrupted) {
-        await server.meta.update({
-          lastExit:
-            final.endedAt === null || final.forced
-              ? { at: final.startedAt, outcome: 'interrupted' }
-              : { at: final.endedAt, outcome: 'manager-lost' },
-        });
-      }
-      await clearSession(server.directory);
-      await server.refreshFacts();
-    };
-    const alive = (): boolean =>
-      [session.guardPid, session.javaPid].some(pid => isStillRunning(pid, session.startedAt));
-    if (session.endedAt !== null || !alive()) return conclude();
-
-    server.awaitOrphan(() => {
-      const { javaPid, startedAt } = session;
-      if (javaPid && isStillRunning(javaPid, startedAt)) endProcessTree(javaPid);
-    });
-    const timer = setInterval(() => {
-      void readSession(server.directory).then(async current => {
-        if (current?.endedAt === null && alive()) return;
-        clearInterval(timer);
-        await conclude();
-        server.settleOrphan();
+  private async concludeOrphan(server: ManagedServer, session: SessionRecord): Promise<void> {
+    if (session.managerLost || session.endedAt === null) {
+      await server.meta.update({
+        lastExit:
+          session.endedAt === null || session.forced
+            ? { at: session.startedAt, outcome: 'interrupted' }
+            : { at: session.endedAt, outcome: 'manager-lost' },
       });
-    }, ORPHAN_POLL_MS);
+    }
+    await clearSession(server.directory);
+    await server.refreshFacts();
   }
 
-  assertIdle(server: ManagedServer): void {
-    if (server.state !== 'stopped') throw new AppError('server-running');
-    if (this.tasks.forServer(server.id) || this.startingUp.has(server.id))
-      throw new AppError('server-busy');
+  private followOrphan(server: ManagedServer, session: SessionRecord): void {
+    server.awaitOrphan(() => {
+      if (session.javaPid !== null && isJavaRunning(session)) endProcessTree(session.javaPid);
+    });
+    const follow = async (): Promise<void> => {
+      let latest = session;
+      while (latest.endedAt === null && (isGuardRunning(session) || isJavaRunning(session))) {
+        await new Promise(resolve => setTimeout(resolve, ORPHAN_POLL_MS).unref());
+        latest = (await readSession(server.directory)) ?? latest;
+      }
+      await this.concludeOrphan(server, (await readSession(server.directory)) ?? latest);
+    };
+    follow()
+      .catch((error: unknown) => this.emit('fault', 'orphan', error))
+      .finally(() => server.settleOrphan());
   }
 
   async start(id: string): Promise<void> {
-    const server = this.get(id);
-    this.assertIdle(server);
+    this.assertIdle(this.get(id));
     this.cancelRestart(id);
-    this.startingUp.add(id);
+    this.launching.add(id);
     try {
-      await server.refreshFacts();
-      await this.recoverMods(server.directory, server.facts);
-      await this.checkStartable(server);
-      const command = await this.prepareJava(server);
-      server.launch(command, this.dependencies.guard);
+      await this.reserve(id, async server => {
+        await this.checkStartable(server);
+        const command = await this.prepareLaunch(server);
+        server.launch(command, this.dependencies.guard);
+      });
     } finally {
-      this.startingUp.delete(id);
+      this.launching.delete(id);
     }
   }
 
@@ -324,10 +435,9 @@ export class ServerManager extends EventEmitter<Events> {
     if (!facts.eulaAccepted) throw new AppError('eula-required');
     if (facts.jar === null && !['forge', 'neoforge'].includes(facts.kind))
       throw new AppError('jar-missing');
+    assertWorldName(facts.worldName);
     await this.assertWorldFits(server, facts.version, facts.dataVersion);
-    const owner = this.all().find(
-      other => other !== server && other.state !== 'stopped' && other.facts.port === facts.port,
-    );
+    const owner = this.portOwner(server);
     if (owner) throw new AppError('port-shared', { port: facts.port, owner: owner.name });
     if (!(await isPortFree(facts.port))) throw new AppError('port-in-use', { port: facts.port });
   }
@@ -355,8 +465,32 @@ export class ServerManager extends EventEmitter<Events> {
       });
   }
 
-  private async prepareJava(server: ManagedServer): Promise<LaunchCommand> {
+  private async readLaunch(server: ManagedServer): Promise<LaunchCommand> {
     const command = await readCommand(server.directory);
+    const { jar } = server.facts;
+    return jar !== null && command.target[0] === '-jar'
+      ? { ...command, target: ['-jar', jar] }
+      : { ...command };
+  }
+
+  private async readScript(
+    server: ManagedServer,
+  ): Promise<{ command: LaunchCommand; unreadable: boolean }> {
+    try {
+      return { command: await this.readLaunch(server), unreadable: false };
+    } catch (error) {
+      const { jar } = server.facts;
+      if (jar === null || !(error instanceof AppError) || error.code !== 'launch-script-invalid')
+        throw error;
+      return { command: { ...DEFAULT_COMMAND, target: ['-jar', jar] }, unreadable: true };
+    }
+  }
+
+  private async prepareLaunch(server: ManagedServer): Promise<LaunchCommand> {
+    const command = await this.readLaunch(server);
+    const universe = programOption(command, '--universe', '-W');
+    if (universe !== undefined)
+      throw new AppError('launch-script-invalid', { file: SCRIPT_NAME, detail: universe });
     if (!command.programArgs.some(arg => /^(--)?nogui$/.test(arg)))
       command.programArgs.push('nogui');
     const { java } = this.dependencies;
@@ -375,7 +509,8 @@ export class ServerManager extends EventEmitter<Events> {
       await this.tasks.run('java', server.id, context => this.installJava(major, context));
     }
     const resolved = { ...command, java: java.executable(major) };
-    if (command.java !== resolved.java) await writeCommand(server.directory, resolved);
+    if (JSON.stringify(resolved) !== JSON.stringify(await readCommand(server.directory)))
+      await writeCommand(server.directory, resolved);
     return resolved;
   }
 
@@ -395,12 +530,19 @@ export class ServerManager extends EventEmitter<Events> {
 
   async stop(id: string): Promise<void> {
     this.cancelRestart(id);
-    await this.get(id).stop();
+    const server = this.get(id);
+    if (server.state === 'running') await this.tasks.giveWay(id);
+    await server.stop();
   }
 
   async restart(id: string): Promise<void> {
-    await this.stop(id);
-    await this.start(id);
+    this.restarting.add(id);
+    try {
+      await this.stop(id);
+      await this.start(id);
+    } finally {
+      this.restarting.delete(id);
+    }
   }
 
   async kill(id: string): Promise<void> {
@@ -410,9 +552,10 @@ export class ServerManager extends EventEmitter<Events> {
 
   async stopAll(): Promise<void> {
     for (const id of [...this.restartTimers.keys()]) this.cancelRestart(id);
-    while (this.startingUp.size > 0) await new Promise(resolve => setTimeout(resolve, 100));
+    while (this.launching.size > 0) await new Promise(resolve => setTimeout(resolve, 100));
     const active = this.all().filter(server => server.state !== 'stopped');
     await Promise.all(active.map(server => server.stop().catch(() => server.exited())));
+    while (this.reserved.size > 0) await new Promise(resolve => setTimeout(resolve, 100));
     await Promise.all(this.all().map(server => server.meta.settled()));
   }
 
@@ -422,11 +565,11 @@ export class ServerManager extends EventEmitter<Events> {
   }
 
   private considerRestart(server: ManagedServer, exit: LastExit): void {
-    const wasUsable = exit.diagnosis !== undefined && server.readyAt !== undefined;
-    if (exit.outcome !== 'crashed' || !wasUsable || !server.meta.options.autoRestart) return;
+    if (exit.outcome !== 'crashed' || !server.meta.options.autoRestart) return;
     const recent = (this.restarts.get(server.id) ?? []).filter(
       at => at > Date.now() - RESTART_WINDOW_MS,
     );
+    if (server.readyAt === undefined && recent.length === 0) return;
     if (recent.length >= RESTART_LIMIT) {
       void server.meta
         .update({ lastExit: { ...exit, restartsExhausted: true } })
@@ -437,17 +580,15 @@ export class ServerManager extends EventEmitter<Events> {
     const timer = setTimeout(() => {
       this.restartTimers.delete(server.id);
       server.record('restarted', { attempt: recent.length + 1 });
-      this.start(server.id).catch((error: unknown) => {
-        server.record('crashed', { cause: error instanceof AppError ? error.code : 'unknown' });
-      });
+      this.start(server.id).catch((error: unknown) => this.reportFailedStart(server, error));
     }, RESTART_DELAY_MS);
     this.restartTimers.set(server.id, timer);
   }
 
-  async launchSettings(id: string): Promise<{ settings: LaunchSettings; java: JavaStatus }> {
+  async launchSettings(id: string): Promise<LaunchInfo> {
     const server = this.get(id);
     const { java } = this.dependencies;
-    const command = await readCommand(server.directory);
+    const { command, unreadable } = await this.readScript(server);
     const required = server.facts.version ? await javaFor(server.facts.version) : 8;
     const recommended = recommendedJava(required);
     const managed = command.java === 'java' || java.owns(command.java);
@@ -461,6 +602,7 @@ export class ServerManager extends EventEmitter<Events> {
       : (await probeJava(path))?.major;
     return {
       settings: managed ? withoutPath : settings,
+      unreadable,
       java: {
         required,
         recommended,
@@ -471,16 +613,28 @@ export class ServerManager extends EventEmitter<Events> {
   }
 
   async setLaunchSettings(id: string, settings: LaunchSettings): Promise<void> {
-    const server = this.get(id);
-    if (settings.javaPath !== undefined && !(await probeJava(settings.javaPath))) {
+    const { javaPath } = settings;
+    const isJava = javaPath === undefined || /^javaw?\.exe$/i.test(basename(javaPath));
+    if (!isJava || (javaPath !== undefined && !(await probeJava(javaPath))))
       throw new AppError('java-unavailable', { major: 0 });
-    }
-    await writeCommand(
-      server.directory,
-      applyLaunchSettings(await readCommand(server.directory), settings),
-    );
-    if (server.state !== 'stopped') server.restartNeeded = true;
-    this.publish(server);
+    await this.edit(id, async server => {
+      const { command, unreadable } = await this.readScript(server);
+      const java = javaPath ?? (await this.managedJava(server, command));
+      const wanted = applyLaunchSettings(command, { ...settings, javaPath: java });
+      if (unreadable) await setScriptAside(server.directory);
+      await writeCommand(server.directory, wanted);
+      if (server.state === 'stopped') await server.refreshFacts();
+      else server.restartNeeded = true;
+      this.publish(server);
+    });
+  }
+
+  private async managedJava(server: ManagedServer, command: LaunchCommand): Promise<string> {
+    const { java } = this.dependencies;
+    if (java.owns(command.java)) return command.java;
+    if (!server.facts.version) return 'java';
+    const path = java.executable(recommendedJava(await javaFor(server.facts.version)));
+    return (await exists(path)) ? path : 'java';
   }
 
   async setOptions(id: string, change: Partial<ServerOptions>): Promise<ServerOptions> {
@@ -499,12 +653,11 @@ export class ServerManager extends EventEmitter<Events> {
   }
 
   async remove(id: string): Promise<void> {
-    const server = this.get(id);
-    this.assertIdle(server);
     this.cancelRestart(id);
-    await this.tasks.run('delete', id, async context => {
+    await this.exclusive('delete', id, async (server, context) => {
       context.stage('finishing', false);
       await server.meta.settled();
+      for (const step of this.removalSteps) await step(server);
       await this.dependencies.release?.(server.worldDirectory);
       await this.dependencies.trash(server.directory);
     });

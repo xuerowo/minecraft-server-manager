@@ -18,6 +18,7 @@ import {
   VersionField,
 } from './fields';
 import { finishCreating } from './finish';
+import { useVersionChoice } from './versions';
 
 const pickWorld = async (kind: 'archive' | 'folder'): Promise<void> => {
   try {
@@ -32,7 +33,8 @@ export const CreateDialog = () => {
   const t = useText();
   const [name, setName] = useState('');
   const [kind, setKind] = useState<CreatableKind>('vanilla');
-  const [version, setVersion] = useState('');
+  const choice = useVersionChoice(kind);
+  const { version } = choice;
   const options = useNewServer();
   const ready = name.trim() !== '' && version !== '' && isPort(options.port) && options.acceptEula;
 
@@ -79,7 +81,7 @@ export const CreateDialog = () => {
       </Field>
       <KindField value={kind} onChange={setKind} />
       <div className={page.pair}>
-        <VersionField kind={kind} value={version} onChange={setVersion} />
+        <VersionField choice={choice} />
         <PortField value={options.port} onChange={options.setPort} />
       </div>
       <MemoryField value={options.maxMemoryMb} onChange={options.setMemory} />

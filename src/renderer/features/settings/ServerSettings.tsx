@@ -2,7 +2,7 @@ import { ArrowUpCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { LaunchInfo, LaunchSettings, ServerOptions, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
-import { useCall } from '../../lib/hooks';
+import { useCall, useDraft } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
 import { attempt, openDialog, say, showError } from '../../lib/store';
 import page from '../../styles/page.module.css';
@@ -90,9 +90,11 @@ const LaunchForm = ({
   onSaved: () => Promise<void>;
 }) => {
   const t = useText();
-  const [draft, setDraft] = useState<LaunchSettings>(info.settings);
-  const { java } = info;
-  const dirty = JSON.stringify(draft) !== JSON.stringify(info.settings);
+  const [kept, keep] = useDraft<LaunchSettings>(id, 'launch');
+  const draft = kept ?? info.settings;
+  const { java, unreadable } = info;
+  const setDraft = (next: LaunchSettings): void =>
+    keep(JSON.stringify(next) === JSON.stringify(info.settings) ? undefined : next);
 
   const chooseJava = async (mode: string): Promise<void> => {
     if (mode === 'auto') {
@@ -112,10 +114,16 @@ const LaunchForm = ({
     if (!(await attempt(call('server.set-launch', { id, settings: draft })))) return;
     say(t('settings.launchSaved'));
     await onSaved();
+    keep(undefined);
   };
 
   return (
     <div className={css.form}>
+      {unreadable && (
+        <p className={page.warn} role="alert">
+          {t('settings.launchUnreadable')}
+        </p>
+      )}
       <MemoryField
         value={draft.maxMemoryMb}
         onChange={maxMemoryMb =>
@@ -158,13 +166,15 @@ const LaunchForm = ({
           />
         )}
       </Field>
-      {dirty && (
+      {(kept ?? unreadable) && (
         <div className={css.actions}>
-          <Button tone="quiet" onClick={() => setDraft(info.settings)}>
-            {t('common.discard')}
-          </Button>
+          {kept && (
+            <Button tone="quiet" onClick={() => keep(undefined)}>
+              {t('common.discard')}
+            </Button>
+          )}
           <Button tone="primary" onClick={() => void save()}>
-            {t('common.save')}
+            {t(unreadable ? 'settings.launchRebuild' : 'common.save')}
           </Button>
         </div>
       )}

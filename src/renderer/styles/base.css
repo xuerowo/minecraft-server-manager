@@ -32,6 +32,10 @@
   background: var(--ground);
 }
 
+:root:lang(zh-Hans) {
+  font-family: 'Microsoft YaHei UI', 'Segoe UI', 'Noto Sans TC Variable', sans-serif;
+}
+
 *,
 *::before,
 *::after {

@@ -16,6 +16,7 @@ export const buildGuard = async (
         input: {
           guard: resolve('src/guard/index.ts'),
           manager: resolve('tests/helpers/manager.ts'),
+          restorer: resolve('tests/helpers/restorer.ts'),
         },
         output: { entryFileNames: '[name].js' },
       },

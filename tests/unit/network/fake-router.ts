@@ -17,6 +17,8 @@ export interface FakeRouterBehaviour {
   addFault?: number;
   permanentLeasesOnly?: boolean;
   ignoresAdd?: boolean;
+  removeFault?: number;
+  ignoresRemove?: boolean;
   dropsDescription?: boolean;
   specificQueryFault?: number;
   hangs?: boolean;
@@ -163,6 +165,8 @@ export class FakeRouter {
         return {};
       }
       case 'DeletePortMapping':
+        if (behaviour.removeFault) return behaviour.removeFault;
+        if (behaviour.ignoresRemove) return {};
         return this.mappings.delete(port) ? {} : 714;
       default:
         return 401;

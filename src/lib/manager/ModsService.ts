@@ -17,7 +17,6 @@ import {
   type SearchPage,
 } from '../mods';
 import type { BackupService } from './BackupService';
-import type { ManagedServer } from './ManagedServer';
 import type { ServerManager } from './ServerManager';
 import type { TaskContext } from './tasks';
 
@@ -53,23 +52,25 @@ export class ModsService {
 
   private change(
     id: string,
-    protect: boolean,
-    work: (context: ModsContext, task: TaskContext) => Promise<unknown>,
+    action: 'install' | 'update' | 'remove',
+    work: (
+      context: ModsContext,
+      task: TaskContext,
+      protect: () => Promise<unknown>,
+    ) => Promise<unknown>,
   ): Promise<void> {
-    const server: ManagedServer = this.manager.get(id);
-    this.manager.assertIdle(server);
-    const context = this.context(id);
-    return this.manager.tasks.run('mods', id, async task => {
-      if (protect && server.facts.hasWorld)
-        await this.backups.write(server, 'before-mods', '', task);
-      task.stage('downloading');
-      await work(context, task);
+    const kind = this.context(id).kind === 'fabric' ? 'mod' : 'plugin';
+    return this.manager.exclusive(`${kind}-${action}`, id, async (server, task) => {
+      await work(this.context(id), task, () => this.backups.write(server, 'before-mods', '', task));
     });
   }
 
   install(id: string, projectIds: string[]): Promise<void> {
-    return this.change(id, false, async (context, task) => {
-      const plan = await planInstall(context, projectIds);
+    return this.change(id, 'install', async (context, task, protect) => {
+      task.stage('resolving');
+      const plan = await planInstall(context, projectIds, { signal: task.signal });
+      if (plan.install.some(item => item.replaces !== undefined)) await protect();
+      task.stage('downloading');
       await applyPlan(context, plan, {
         signal: task.signal,
         onProgress: (done, total) => task.progress(done, total),
@@ -78,17 +79,18 @@ export class ModsService {
   }
 
   update(id: string, files: string[]): Promise<void> {
-    return this.change(id, true, (context, task) =>
-      applyUpdates(context, files, {
+    return this.change(id, 'update', async (context, task, protect) => {
+      await protect();
+      task.stage('downloading');
+      await applyUpdates(context, files, {
         signal: task.signal,
         onProgress: (done, total) => task.progress(done, total),
-      }),
-    );
+      });
+    });
   }
 
   async setEnabled(id: string, file: string, enabled: boolean, force: boolean): Promise<void> {
-    this.manager.assertIdle(this.manager.get(id));
-    await setEnabled(this.context(id), file, enabled, { force });
+    await this.manager.reserve(id, () => setEnabled(this.context(id), file, enabled, { force }));
   }
 
   async remove(id: string, files: string[], force: boolean): Promise<void> {
@@ -99,9 +101,11 @@ export class ModsService {
         dependents: dependents.join(', '),
       });
     }
-    return this.change(id, true, context =>
-      removeMods(context, files, { trash: this.trash, force }),
-    );
+    return this.change(id, 'remove', async (context, task, protect) => {
+      await protect();
+      task.stage('finishing', false);
+      await removeMods(context, files, { trash: this.trash, force });
+    });
   }
 
   async export(id: string, format: 'text' | 'mrpack', destination: string): Promise<string[]> {

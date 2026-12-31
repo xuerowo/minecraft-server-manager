@@ -40,8 +40,16 @@ interface ById {
   id: string;
 }
 
-export type LinkTarget =
-  'playit-download' | 'playit-tunnels' | 'eula' | 'releases' | 'log-folder' | 'firewall';
+export const LINK_TARGETS = [
+  'playit-download',
+  'playit-tunnels',
+  'eula',
+  'releases',
+  'log-folder',
+  'firewall',
+] as const;
+
+export type LinkTarget = (typeof LINK_TARGETS)[number];
 
 export interface Commands {
   'app.status': Command<null, AppStatus>;
@@ -70,6 +78,7 @@ export interface Commands {
   'server.restart': Command<ById, null>;
   'server.kill': Command<ById, null>;
   'server.accept-eula': Command<ById, null>;
+  'server.dismiss-exit': Command<ById, null>;
   'server.rename': Command<ById & { name: string }, null>;
   'server.command': Command<ById & { command: string }, null>;
   'server.console': Command<ById, ConsoleLine[]>;
@@ -90,6 +99,7 @@ export interface Commands {
   'players.op': Command<ById & { name: string; op: boolean }, null>;
   'players.whitelist': Command<ById & { name: string; listed: boolean }, null>;
   'players.ban': Command<ById & { name: string; reason: string | null }, null>;
+  'players.ban-ip': Command<ById & { ip: string; reason: string }, null>;
   'players.pardon-ip': Command<ById & { ip: string }, null>;
   'players.kick': Command<ById & { name: string; reason: string }, null>;
   'players.whitelist-enabled': Command<ById & { enabled: boolean }, null>;
@@ -154,6 +164,7 @@ export interface AppEvents {
   'network.changed': { id: string };
   'map.changed': { id: string };
   'app.status': AppStatus;
+  'app.select': { id: string };
   'app.close-hint': null;
   'app.quitting': null;
 }

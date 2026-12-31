@@ -29,7 +29,7 @@ const projectId = async (
 };
 
 test('Fabric：自動補相依、停用、升級時模組不相容會退回', async () => {
-  const { manager, mods, provisioner, create, servers } = await openWorkspace(guard);
+  const { manager, mods, provisioner, create, servers, stop } = await openWorkspace(guard);
   const id = await create('模組測試', '1.21.8', 25732, 'fabric');
   const server = manager.get(id);
   expect(server.facts).toMatchObject({ kind: 'fabric', version: '1.21.8' });
@@ -42,7 +42,7 @@ test('Fabric：自動補相依、停用、升級時模組不相容會退回', as
 
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
 
   await expect(provisioner.upgrade(id, 'fabric', '1.21.11').catch(code)).resolves.toBe(
     'trial-run-failed',
@@ -51,7 +51,7 @@ test('Fabric：自動補相依、停用、升級時模組不相容會退回', as
   expect(await readdir(join(servers, id, 'mods'))).toEqual(files);
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
 
   for (const { file } of (await mods.list(id, false)).mods)
     await mods.setEnabled(id, file, false, true);

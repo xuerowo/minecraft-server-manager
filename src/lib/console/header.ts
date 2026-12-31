@@ -16,6 +16,7 @@ const LEVEL_FIRST = new RegExp(
   `^\\[\\d{2}:\\d{2}:\\d{2}\\] \\[(${LEVEL})\\] \\[[^\\]]*\\]: ?(.*)$`,
   's',
 );
+const EARLY = /^(?:\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2} \[(INFO|WARNING|SEVERE)\] ?(.*)$/s;
 const LOGGER_STATUS = new RegExp(
   `^\\d{4}-\\d{2}-\\d{2}[T ][\\d:.,]+Z? (?:(\\S.*?) )?(${LEVEL}) (.*)$`,
   's',
@@ -28,6 +29,8 @@ const LEVELS: Record<string, LineLevel> = {
   WARN: 'warn',
   ERROR: 'error',
   FATAL: 'error',
+  WARNING: 'warn',
+  SEVERE: 'error',
 };
 
 const header = (level = 'INFO', body = '', thread?: string): Header => ({
@@ -43,6 +46,8 @@ export const readHeader = (line: string): Header | undefined => {
   if (standard) return header(standard[2], standard[3], standard[1]);
   const levelFirst = LEVEL_FIRST.exec(line);
   if (levelFirst) return header(levelFirst[1], levelFirst[2]);
+  const early = EARLY.exec(line);
+  if (early) return header(early[1], early[2]);
   const status = LOGGER_STATUS.exec(line);
   return status ? header(status[2], status[3], status[1]) : undefined;
 };

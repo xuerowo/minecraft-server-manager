@@ -43,8 +43,10 @@ export interface LastExit {
   restartsExhausted?: boolean;
 }
 
+export type ModTaskKind = `${'mod' | 'plugin'}-${'install' | 'update' | 'remove'}`;
+
 export type TaskKind =
-  'create' | 'import' | 'backup' | 'restore' | 'upgrade' | 'java' | 'mods' | 'delete';
+  'create' | 'import' | 'backup' | 'restore' | 'upgrade' | 'java' | 'delete' | ModTaskKind;
 
 export type TaskStage =
   | 'queued'
@@ -56,6 +58,7 @@ export type TaskStage =
   | 'compressing'
   | 'verifying'
   | 'safety-backup'
+  | 'copying'
   | 'replacing'
   | 'first-run'
   | 'finishing';
@@ -64,6 +67,7 @@ export interface TaskProgress {
   id: string;
   kind: TaskKind;
   stage: TaskStage;
+  name?: string;
   serverId?: string;
   fraction?: number;
   bytes?: { done: number; total?: number };
@@ -138,6 +142,7 @@ export type ServerEventKind =
   | 'ready'
   | 'stopped'
   | 'crashed'
+  | 'start-failed'
   | 'restarted'
   | 'join'
   | 'leave'
@@ -279,8 +284,8 @@ export interface CreateRequest {
   acceptEula: boolean;
 }
 
-export interface ImportPreview {
-  token: string;
+export interface WorldPreview {
+  label: string;
   suggestedName: string;
   worldName: string;
   version?: string;
@@ -288,7 +293,11 @@ export interface ImportPreview {
   size: number;
   hasDatapacks: boolean;
   hasResourcePack: boolean;
-  candidates: string[];
+}
+
+export interface ImportPreview {
+  token: string;
+  worlds: WorldPreview[];
 }
 
 export interface ImportRequest {
@@ -330,7 +339,9 @@ export type PortMappingState = 'off' | 'opening' | 'open' | 'no-router' | 'refus
 export interface NetworkStatus {
   addresses: NetworkAddress[];
   reachability?: Reachability;
+  autoOpen: boolean;
   mapping: PortMappingState;
+  leftoverPort?: number;
   firewallBlocked: boolean;
   whitelistEnabled: boolean;
   onlineMode: boolean;
@@ -342,6 +353,7 @@ export interface TunnelStatus {
   installed: boolean;
   running: boolean;
   address?: string;
+  reachable?: boolean;
 }
 
 export type ModProject = 'mod' | 'plugin' | 'datapack';
@@ -368,6 +380,7 @@ export interface InstalledMod {
   iconUrl?: string;
   clientNeeded?: boolean;
   update?: { versionId: string; version: string };
+  updateUnknown?: boolean;
   problem?: 'wrong-version' | 'missing-dependency' | 'unreadable';
   missing?: string[];
 }
@@ -430,6 +443,7 @@ export interface PropertyValues {
 }
 
 export interface LaunchInfo {
+  unreadable: boolean;
   settings: LaunchSettings;
   java: JavaStatus;
 }

@@ -1,6 +1,15 @@
 !macro findWorldstead _RETURN
-  nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "if (@(Get-CimInstance Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase') -and $$_.Path.EndsWith('\${APP_EXECUTABLE_FILENAME}')}).Count -gt 0) { exit 0 } else { exit 1 }"`
-  Pop ${_RETURN}
+  StrCpy ${_RETURN} 1
+  ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+    ClearErrors
+    FileOpen ${_RETURN} "$INSTDIR\${APP_EXECUTABLE_FILENAME}" a
+    ${if} ${Errors}
+      StrCpy ${_RETURN} 0
+    ${else}
+      FileClose ${_RETURN}
+      StrCpy ${_RETURN} 1
+    ${endIf}
+  ${endIf}
 !macroend
 
 !macro customCheckAppRunning
@@ -34,4 +43,34 @@
   ${ifNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "io.github.xuerowo.worldstead"
   ${endIf}
+!macroend
+
+!macro customRemoveFiles
+  SetOutPath $TEMP
+  ClearErrors
+  Delete "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${if} ${Errors}
+    SetErrorLevel 2
+    Abort "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ${endIf}
+  Delete "$INSTDIR\${UNINSTALL_FILENAME}"
+  Delete "$INSTDIR\uninstallerIcon.ico"
+  Delete "$INSTDIR\*.dll"
+  Delete "$INSTDIR\*.pak"
+  Delete "$INSTDIR\icudtl.dat"
+  Delete "$INSTDIR\snapshot_blob.bin"
+  Delete "$INSTDIR\v8_context_snapshot.bin"
+  Delete "$INSTDIR\vk_swiftshader_icd.json"
+  Delete "$INSTDIR\LICENSE.electron.txt"
+  Delete "$INSTDIR\LICENSES.chromium.html"
+  Delete "$INSTDIR\locales\*.pak"
+  RMDir "$INSTDIR\locales"
+  RMDir /r "$INSTDIR\resources\app.asar.unpacked"
+  Delete "$INSTDIR\resources\app.asar"
+  Delete "$INSTDIR\resources\app-update.yml"
+  Delete "$INSTDIR\resources\elevate.exe"
+  Delete "$INSTDIR\resources\resources\icon.ico"
+  RMDir "$INSTDIR\resources\resources"
+  RMDir "$INSTDIR\resources"
+  RMDir "$INSTDIR"
 !macroend

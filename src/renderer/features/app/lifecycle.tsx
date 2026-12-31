@@ -31,10 +31,10 @@ export const CloseHintDialog = () => {
   );
 };
 
-export const StopSlowDialog = ({ server }: { server: ServerSummary }) => {
+export const StopDialog = ({ server, onClose }: { server: ServerSummary; onClose: () => void }) => {
   const t = useText();
   const force = async (): Promise<void> => {
-    closeDialog();
+    onClose();
     await attempt(call('server.kill', { id: server.id }));
   };
   if (server.state === 'stopped') return null;
@@ -43,13 +43,13 @@ export const StopSlowDialog = ({ server }: { server: ServerSummary }) => {
     <Dialog
       title={t(stopping ? 'stopSlow.title' : 'stopSlow.forceTitle', { name: server.name })}
       lead={t(stopping ? 'stopSlow.lead' : 'stopSlow.forceLead')}
-      onClose={closeDialog}
+      onClose={onClose}
       actions={
         <>
           <Button tone="danger" onClick={() => void force()}>
             {t('stopSlow.force')}
           </Button>
-          <Button tone="primary" onClick={closeDialog}>
+          <Button tone="primary" onClick={onClose}>
             {t(stopping ? 'stopSlow.wait' : 'common.cancel')}
           </Button>
         </>

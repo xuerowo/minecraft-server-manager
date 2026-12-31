@@ -27,6 +27,8 @@ const ELEMENT_SIZE: Partial<Record<number, number>> = {
 };
 const NOTHING: ReadonlySet<string> = new Set();
 const REPLACEMENT = '\ufffd';
+const MAX_VALUES = 4_000_000;
+const MAX_INFLATED = 64 * 1024 * 1024;
 
 const decodeModifiedUtf8 = (bytes: Buffer): string => {
   const units: number[] = [];
@@ -58,6 +60,7 @@ const matchesAscii = (text: string, bytes: Buffer, start: number): boolean => {
 
 class NbtReader {
   private at = 0;
+  private remaining = MAX_VALUES;
 
   constructor(
     private readonly bytes: Buffer,
@@ -120,10 +123,7 @@ class NbtReader {
     else if (type === STRING) this.at += 2 + this.bytes.readUInt16BE(this.at);
     else if (type === COMPOUND) this.skipCompound();
     else if (type === LIST) this.skipList();
-    else {
-      const length = this.length();
-      this.at += length * this.elementSize(type);
-    }
+    else this.take(this.length() * this.elementSize(type));
   }
 
   private skipCompound(): void {
@@ -136,7 +136,8 @@ class NbtReader {
   private skipList(): void {
     const type = this.tag();
     const length = this.length();
-    if (type <= DOUBLE) this.at += length * FIXED_SIZE[type]!;
+    if (length <= 0) return;
+    if (type <= DOUBLE) this.take(length * FIXED_SIZE[type]!);
     else for (let index = 0; index < length; index++) this.skip(type);
   }
 
@@ -166,6 +167,7 @@ class NbtReader {
   }
 
   private value(type: number): NbtValue {
+    if (--this.remaining < 0) throw new Error('nbt data has too many values');
     const start = this.at;
     switch (type) {
       case BYTE:
@@ -204,8 +206,9 @@ export const parseNbt = (bytes: Buffer, skippedKeys: ReadonlySet<string> = NOTHI
   new NbtReader(bytes, skippedKeys).root();
 
 export const parseCompressedNbt = (bytes: Buffer): NbtCompound => {
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return parseNbt(gunzipSync(bytes));
-  if (bytes[0] === 0x78) return parseNbt(inflateSync(bytes));
+  const limit = { maxOutputLength: MAX_INFLATED };
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) return parseNbt(gunzipSync(bytes, limit));
+  if (bytes[0] === 0x78) return parseNbt(inflateSync(bytes, limit));
   return parseNbt(bytes);
 };
 

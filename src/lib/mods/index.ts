@@ -12,4 +12,4 @@ export {
   type PlannedFile,
 } from './plan';
 export { searchMods, SEARCH_PAGE_SIZE, type SearchOptions, type SearchPage } from './search';
-export { recoverInterrupted } from './transaction';
+export { recoverQuietly as recoverInterrupted } from './transaction';

@@ -154,8 +154,9 @@ const findUpdates = async (
   context: ModsContext,
   mods: readonly ScannedMod[],
   signal?: AbortSignal,
-): Promise<Map<string, ModrinthVersion>> => {
+): Promise<{ updates: Map<string, ModrinthVersion>; checked: Set<string> }> => {
   const updates = new Map<string, ModrinthVersion>();
+  const checked = new Set<string>();
   let pending = mods.filter(publishedAs).map(mod => mod.sha512);
   for (const channel of ['release', 'beta', 'alpha'] satisfies ReleaseChannel[]) {
     if (pending.length === 0) break;
@@ -163,12 +164,13 @@ const findUpdates = async (
     for (const mod of mods) {
       const candidate = latest[mod.sha512];
       const current = publishedAs(mod)?.version;
+      if (candidate) checked.add(mod.file);
       if (candidate && current && isUpdate(current, candidate, context.kind, context.version))
         updates.set(mod.file, candidate);
     }
     pending = pending.filter(hash => !latest[hash]);
   }
-  return updates;
+  return { updates, checked };
 };
 
 export const checkUpdates = async (
@@ -177,11 +179,13 @@ export const checkUpdates = async (
 ): Promise<InstalledMod[]> => {
   const mods = await scanMods(context);
   await identify(mods, options.signal);
-  const updates = await findUpdates(context, mods, options.signal);
+  const { updates, checked } = await findUpdates(context, mods, options.signal);
   return describeMods(context, mods).map(mod => {
     const latest = updates.get(mod.file);
-    return latest
-      ? { ...mod, update: { versionId: latest.id, version: latest.version_number } }
-      : mod;
+    return {
+      ...mod,
+      ...(latest ? { update: { versionId: latest.id, version: latest.version_number } } : {}),
+      ...(checked.has(mod.file) ? {} : { updateUnknown: true }),
+    };
   });
 };

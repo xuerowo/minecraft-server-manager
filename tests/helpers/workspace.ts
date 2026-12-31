@@ -1,7 +1,7 @@
 import { mkdir, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
-import { onTestFinished } from 'vitest';
+import { expect, onTestFinished } from 'vitest';
 import { JavaStore } from '@lib/java';
 import { BackupService } from '@lib/manager/BackupService';
 import { ModsService } from '@lib/manager/ModsService';
@@ -20,6 +20,7 @@ export const openWorkspace = async (guard: GuardLauncher, existing?: string) => 
   const trash = (path: string): Promise<void> => rename(path, join(bin, basename(path)));
   const servers = join(root, 'servers');
   const manager = new ServerManager(servers, {
+    machine: 'test',
     guard,
     java: new JavaStore(join(tmpdir(), 'worldstead-test-java')),
     trash,
@@ -32,6 +33,13 @@ export const openWorkspace = async (guard: GuardLauncher, existing?: string) => 
     await manager.stopAll();
     backups.dispose();
   }, 60_000);
+
+  const quiet = (): Promise<void> =>
+    expect.poll(() => manager.isBusy(), { timeout: 60_000 }).toBe(false);
+  const stop = async (id: string): Promise<void> => {
+    await manager.stop(id);
+    await quiet();
+  };
 
   const create = async (
     name: string,
@@ -56,5 +64,5 @@ export const openWorkspace = async (guard: GuardLauncher, existing?: string) => 
     return id;
   };
   const mods = new ModsService(manager, backups, trash);
-  return { root, bin, servers, manager, backups, provisioner, worlds, mods, create };
+  return { root, bin, servers, manager, backups, provisioner, worlds, mods, create, stop };
 };

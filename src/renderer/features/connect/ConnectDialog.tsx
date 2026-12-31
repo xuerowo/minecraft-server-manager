@@ -196,7 +196,6 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
   }
 
   const running = server.state === 'running';
-  const mapped = status ? status.mapping !== 'off' : false;
   const verdict = status?.reachability?.verdict;
   const needsHelp =
     status !== undefined && (TUNNEL_HELPS.has(verdict ?? '') || TUNNEL_HELPS.has(status.mapping));
@@ -214,7 +213,13 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
             {status.tunnel.address && (
               <li>
                 <b className={classes(css.host, 'selectable')}>{status.tunnel.address}</b>
-                <p>{t('network.address.public')}</p>
+                <p>
+                  {t(
+                    status.tunnel.reachable === false
+                      ? 'network.address.failed'
+                      : 'network.address.public',
+                  )}
+                </p>
                 <Button
                   icon={Copy}
                   onClick={() => void copyText(status.tunnel.address ?? '', t('overview.copied'))}
@@ -265,21 +270,26 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
               <h3>{t('connect.autoPort')}</h3>
               <Switch
                 label={t('connect.autoPort')}
-                checked={mapped}
-                disabled={!running || switching}
+                checked={status.autoOpen}
+                disabled={switching}
                 onChange={open => (open ? setConsent('openPort') : void setPort(false))}
               />
             </div>
             {running ? (
               <Finding code={status.mapping}>
                 <b>{t(`network.mapping.${status.mapping}.title`)}</b>
-                <p>
-                  {t(`network.mapping.${status.mapping}.what`, params)}
-                  {t(`network.mapping.${status.mapping}.next`, params)}
-                </p>
+                <p>{t(`network.mapping.${status.mapping}.what`, params)}</p>
+                <p>{t(`network.mapping.${status.mapping}.next`, params)}</p>
               </Finding>
             ) : (
-              <p className={page.dim}>{t('connect.startFirst')}</p>
+              <p className={page.dim}>
+                {t(status.autoOpen ? 'connect.autoPortOn' : 'connect.autoPortOff')}
+              </p>
+            )}
+            {status.leftoverPort !== undefined && (
+              <Finding code="leftover">
+                <p>{t('connect.leftoverPort', { port: status.leftoverPort })}</p>
+              </Finding>
             )}
           </div>
           <div className={css.block}>
@@ -294,13 +304,12 @@ export const ConnectDialog = ({ server }: { server: ServerSummary }) => {
                 {t(checking ? 'connect.checking' : 'connect.check')}
               </Button>
             </div>
+            {!running && <p className={page.dim}>{t('connect.startFirst')}</p>}
             {status.reachability && !checking && (
               <Finding code={status.reachability.verdict}>
                 <b>{t(`network.verdict.${status.reachability.verdict}.title`)}</b>
-                <p>
-                  {t(`network.verdict.${status.reachability.verdict}.what`, params)}
-                  {t(`network.verdict.${status.reachability.verdict}.next`, params)}
-                </p>
+                <p>{t(`network.verdict.${status.reachability.verdict}.what`, params)}</p>
+                <p>{t(`network.verdict.${status.reachability.verdict}.next`, params)}</p>
                 <p className={page.dim}>
                   {t('connect.checkedAt', { time: format.moment(status.reachability.checkedAt) })}
                 </p>

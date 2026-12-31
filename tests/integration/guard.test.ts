@@ -7,7 +7,7 @@ import { resolveServer } from '@lib/catalog';
 import { readTextIfExists, writeFileAtomic } from '@lib/files';
 import { downloadFile } from '@lib/http';
 import { ServerProcess } from '@lib/serverProcess';
-import { isStillRunning } from '@lib/processes';
+import { isJavaRunning } from '@lib/processes';
 import { readSession } from '@lib/session';
 import { buildGuard } from '../helpers/guard';
 import { temporaryDirectory } from '../helpers/temp';
@@ -56,7 +56,7 @@ test('管理程式被強制結束時，伺服器自己存檔停止', async () =>
   manager.stdout.on('data', (chunk: Buffer) => (output += chunk.toString()));
   await expect.poll(() => /Done \(/.test(output), { timeout: 50_000 }).toBe(true);
   const running = await readSession(directory);
-  expect(isStillRunning(running!.javaPid, running!.startedAt)).toBe(true);
+  expect(isJavaRunning(running!)).toBe(true);
 
   spawn('taskkill', ['/F', '/PID', String(manager.pid)]);
   await expect
@@ -67,7 +67,7 @@ test('管理程式被強制結束時，伺服器自己存檔停止', async () =>
     forced: false,
     exitCode: 0,
   });
-  expect(isStillRunning(running!.javaPid, running!.startedAt)).toBe(false);
+  expect(isJavaRunning(running!)).toBe(false);
   expect(await readFile(join(directory, 'logs/latest.log'), 'utf8')).toMatch(
     /Stopping server[\s\S]*Saving worlds/,
   );

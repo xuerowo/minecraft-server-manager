@@ -66,6 +66,26 @@ export const zoomAt = (
   };
 };
 
+export type Move = (camera: Camera, size: Size) => Camera;
+
+export interface Point {
+  x: number;
+  y: number;
+}
+
+export const dragged =
+  (from: Point, to: Point): Move =>
+  camera => ({
+    ...camera,
+    x: camera.x - (to.x - from.x) / camera.scale,
+    z: camera.z - (to.y - from.y) / camera.scale,
+  });
+
+export const wheeled =
+  (deltaY: number, left: number, top: number): Move =>
+  (camera, size) =>
+    deltaY === 0 ? camera : zoomAt(camera, size, left, top, deltaY < 0 ? 1.25 : 0.8);
+
 export interface TileSpot {
   level: number;
   x: number;

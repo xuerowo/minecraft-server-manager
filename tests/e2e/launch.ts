@@ -9,7 +9,13 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { CALL_CHANNEL } from '../../src/shared/ipc';
+import {
+  CALL_CHANNEL,
+  type CommandInput,
+  type CommandName,
+  type CommandOutput,
+} from '../../src/shared/ipc';
+import type { CreatableKind } from '../../src/shared/types';
 
 export interface LaunchOptions {
   executable: string | null;
@@ -26,6 +32,8 @@ export interface Opened {
   app: ElectronApplication;
   page: Page;
 }
+
+type Launch = () => Promise<Opened>;
 
 const SHARED_JAVA = join(tmpdir(), 'worldstead-test-java');
 
@@ -63,7 +71,7 @@ const isolate = (app: ElectronApplication, servers: string): Promise<void> =>
     { channel: CALL_CHANNEL, folder: servers },
   );
 
-export const open = async ({ executable, root, servers }: Workspace): Promise<Opened> => {
+const open = async ({ executable, root, servers }: Workspace): Promise<Opened> => {
   const app = await _electron.launch({
     ...(executable ? { executablePath: resolve(executable) } : {}),
     args: [
@@ -82,7 +90,7 @@ export const open = async ({ executable, root, servers }: Workspace): Promise<Op
   return { app, page };
 };
 
-export const test = base.extend<LaunchOptions & { workspace: Workspace }>({
+export const test = base.extend<LaunchOptions & { workspace: Workspace; launch: Launch }>({
   executable: [null, { option: true }],
   workspace: async ({ executable }, use) => {
     const root = await mkdtemp(join(tmpdir(), 'worldstead-e2e-'));
@@ -99,6 +107,16 @@ export const test = base.extend<LaunchOptions & { workspace: Workspace }>({
     await use({ executable, root, servers, backups });
     await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   },
+  launch: async ({ workspace }, use) => {
+    const running = new Set<Opened>();
+    await use(async () => {
+      const opened = await open(workspace);
+      running.add(opened);
+      opened.app.once('close', () => running.delete(opened));
+      return opened;
+    });
+    for (const opened of running) await quit(opened).catch(() => void opened.app.process().kill());
+  },
 });
 
 export const quit = async ({ app }: Opened): Promise<void> => {
@@ -106,5 +124,30 @@ export const quit = async ({ app }: Opened): Promise<void> => {
   await app.evaluate(({ app: electron }) => electron.quit()).catch(() => undefined);
   await closed;
 };
+
+export const ask = async <Name extends CommandName>(
+  page: Page,
+  name: Name,
+  input: CommandInput<Name>,
+): Promise<CommandOutput<Name>> => {
+  const result = await page.evaluate(([command, value]) => window.worldstead.call(command, value), [
+    name,
+    input,
+  ] as const);
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
+  return result.value;
+};
+
+export const addServer = (
+  page: Page,
+  name: string,
+  port: number,
+  kind: CreatableKind = 'vanilla',
+  version = '1.20.1',
+): Promise<string> =>
+  ask(page, 'servers.create', { name, kind, version, port, maxMemoryMb: 1024, acceptEula: true });
+
+export const openTab = (page: Page, name: string): Promise<void> =>
+  page.getByRole('tab', { name }).click();
 
 export { expect };

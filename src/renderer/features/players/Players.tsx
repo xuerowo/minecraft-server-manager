@@ -27,8 +27,10 @@ const tint = (name: string): string => {
   return `oklch(0.8 0.085 ${hash})`;
 };
 
+type ReasonAction = 'ban' | 'banIp' | 'kick';
+
 const ReasonDialog = (props: {
-  action: 'ban' | 'kick';
+  action: ReasonAction;
   name: string;
   onClose: () => void;
   onSubmit: (reason: string) => void;
@@ -47,7 +49,7 @@ const ReasonDialog = (props: {
             {t('common.cancel')}
           </Button>
           <Button
-            tone={props.action === 'ban' ? 'danger' : 'primary'}
+            tone={props.action === 'kick' ? 'primary' : 'danger'}
             onClick={() => props.onSubmit(reason)}
           >
             {label}
@@ -76,8 +78,9 @@ export const Players = ({ server }: { server: ServerSummary }) => {
   const online = server.players.map(player => player.name).join();
   const { data, error, reload } = useCall('players.list', { id }, `${online}${useStamp(id)}`);
   const [name, setName] = useState('');
+  const [ip, setIp] = useState('');
   const [filter, setFilter] = useState<'all' | 'banned'>('all');
-  const [asking, setAsking] = useState<{ action: 'ban' | 'kick'; name: string } | null>(null);
+  const [asking, setAsking] = useState<{ action: ReasonAction; name: string } | null>(null);
   const [busy, run] = useBusy();
   const settled = state === 'running' || state === 'stopped';
 
@@ -86,6 +89,12 @@ export const Players = ({ server }: { server: ServerSummary }) => {
       await attempt(work);
       await reload();
     });
+
+  const submitReason = (action: ReasonAction, target: string, reason: string): Promise<void> => {
+    if (action === 'ban') return apply(call('players.ban', { id, name: target, reason }));
+    if (action === 'kick') return apply(call('players.kick', { id, name: target, reason }));
+    return apply(call('players.ban-ip', { id, ip: target, reason }).then(() => setIp('')));
+  };
 
   const add = (): Promise<void> =>
     run(async () => {
@@ -173,7 +182,10 @@ export const Players = ({ server }: { server: ServerSummary }) => {
             onChange={setFilter}
             options={[
               { value: 'all', label: t('players.all') },
-              { value: 'banned', label: t('players.banned', { count: banned.length }) },
+              {
+                value: 'banned',
+                label: t('players.banned', { count: banned.length + (data?.ipBans.length ?? 0) }),
+              },
             ]}
           />
         </div>
@@ -181,19 +193,37 @@ export const Players = ({ server }: { server: ServerSummary }) => {
           className={page.head}
           onSubmit={event => {
             event.preventDefault();
-            void add();
+            if (filter === 'banned') setAsking({ action: 'banIp', name: ip.trim() });
+            else void add();
           }}
         >
-          <Input
-            className={css.search ?? ''}
-            value={name}
-            placeholder={t('players.namePlaceholder')}
-            aria-label={t('players.namePlaceholder')}
-            onChange={event => setName(event.target.value)}
-          />
-          <Button type="submit" icon={UserPlus} busy={busy} disabled={!name.trim() || !settled}>
-            {t('players.add')}
-          </Button>
+          {filter === 'banned' ? (
+            <>
+              <Input
+                className={css.search ?? ''}
+                value={ip}
+                placeholder={t('players.ipPlaceholder')}
+                aria-label={t('players.ipPlaceholder')}
+                onChange={event => setIp(event.target.value)}
+              />
+              <Button type="submit" icon={Ban} busy={busy} disabled={!ip.trim() || !settled}>
+                {t('players.banIp')}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Input
+                className={css.search ?? ''}
+                value={name}
+                placeholder={t('players.namePlaceholder')}
+                aria-label={t('players.namePlaceholder')}
+                onChange={event => setName(event.target.value)}
+              />
+              <Button type="submit" icon={UserPlus} busy={busy} disabled={!name.trim() || !settled}>
+                {t('players.add')}
+              </Button>
+            </>
+          )}
         </form>
         {error && !data ? (
           <Failed error={error} onRetry={() => void reload()} />
@@ -204,7 +234,7 @@ export const Players = ({ server }: { server: ServerSummary }) => {
         ) : (
           <ul className={page.rows}>
             {shown.map(player => (
-              <li key={player.uuid} className={classes(page.row, css.row)}>
+              <li key={`${player.uuid}${player.name}`} className={classes(page.row, css.row)}>
                 <span
                   className={css.face}
                   style={{ ['--tint' as string]: tint(player.name) }}
@@ -268,7 +298,7 @@ export const Players = ({ server }: { server: ServerSummary }) => {
                     <span className={page.meta}>{ban.reason || t('players.isBanned')}</span>
                   </div>
                   <Button
-                    disabled={!settled}
+                    disabled={!settled || busy}
                     onClick={() => void apply(call('players.pardon-ip', { id, ip: ban.ip }))}
                   >
                     {t('players.unban')}
@@ -284,13 +314,7 @@ export const Players = ({ server }: { server: ServerSummary }) => {
           onClose={() => setAsking(null)}
           onSubmit={reason => {
             setAsking(null);
-            void apply(
-              call(asking.action === 'ban' ? 'players.ban' : 'players.kick', {
-                id,
-                name: asking.name,
-                reason,
-              }),
-            );
+            void submitReason(asking.action, asking.name, reason);
           }}
         />
       )}

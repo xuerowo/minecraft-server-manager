@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events';
-import { readdir, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { availableParallelism } from 'node:os';
 import { join } from 'node:path';
 import { createLineParser, createLogClock, type LineParser } from '@lib/console';
@@ -17,22 +17,24 @@ import type {
   ServerState,
 } from '@shared/types';
 import { findServerJar, identifyServer, splitFolderName } from '../detect';
-import { exists, readTextIfExists } from '../files';
-import { readCommand, toLaunchSettings, type LaunchCommand } from '../launchScript';
+import { exists, isMissing, readTextIfExists } from '../files';
+import { programOption, readCommand, toLaunchSettings, type LaunchCommand } from '../launchScript';
 import { UsageMeter } from '../metrics';
-import { readProperties } from '../propertiesFile';
+import { readProperties, updateProperties } from '../propertiesFile';
 import { ServerProcess, type ExitInfo, type GuardLauncher } from '../serverProcess';
 import { clearSession } from '../session';
 import { atLeast } from '../version';
-import { isWorldDirectory } from '../world/level';
+import { findDimensions, isWorldDirectory } from '../world/level';
 import type { MetaStore } from './meta';
 import { describeSituation } from './situation';
 
 const CONSOLE_LIMIT = 5_000;
+const HISTORY_LIMIT_BYTES = 4 * 1024 * 1024;
 const METRIC_LIMIT = 720;
 const METRIC_INTERVAL_MS = 2_500;
 const SLOW_STOP_MS = 2 * 60_000;
 export const DIAGNOSIS_LINES = 1_500;
+const UTF8_CONSOLE = '-Dfile.encoding=UTF-8';
 const TICK_COMMAND_SINCE = '1.20.3';
 
 interface Query {
@@ -63,8 +65,34 @@ interface Events {
   event: [ServerEvent];
   metric: [MetricSample];
   exit: [LastExit];
+  fault: [unknown];
   'stop-slow': [];
 }
+
+const holdsWorld = async (directory: string): Promise<boolean> =>
+  (await isWorldDirectory(directory)) || (await findDimensions(directory)).length > 0;
+
+const readTail = async (path: string): Promise<{ text: string; modifiedAt: number } | null> => {
+  const file = await open(path, 'r').catch((error: unknown) => {
+    if (isMissing(error)) return null;
+    throw error;
+  });
+  if (!file) return null;
+  try {
+    const { size, mtimeMs } = await file.stat();
+    const start = Math.max(0, size - HISTORY_LIMIT_BYTES);
+    const { buffer, bytesRead } = await file.read(
+      Buffer.alloc(size - start),
+      0,
+      size - start,
+      start,
+    );
+    const text = buffer.toString('utf8', 0, bytesRead);
+    return { text: start === 0 ? text : text.slice(text.indexOf('\n') + 1), modifiedAt: mtimeMs };
+  } finally {
+    await file.close();
+  }
+};
 
 export class ManagedServer extends EventEmitter<Events> {
   state: ServerState = 'stopped';
@@ -109,7 +137,9 @@ export class ManagedServer extends EventEmitter<Events> {
       script?.target[0] === '-jar' ? script.target[1] : undefined,
     );
     const identity = await identifyServer(directory, jar);
-    const worldName = properties.get('level-name') || 'world';
+    const override = (...names: string[]): string | undefined =>
+      script ? programOption(script, ...names) : undefined;
+    const worldName = override('--world', '-w') ?? (properties.get('level-name') || 'world');
     const { version } = splitFolderName(id);
     return {
       kind: identity.kind,
@@ -117,8 +147,8 @@ export class ManagedServer extends EventEmitter<Events> {
       ...(identity.dataVersion === undefined ? {} : { dataVersion: identity.dataVersion }),
       jar,
       worldName,
-      hasWorld: await isWorldDirectory(join(directory, worldName)),
-      port: Number(properties.get('server-port')) || 25565,
+      hasWorld: await holdsWorld(join(directory, worldName)),
+      port: Number(override('--port', '-p') ?? properties.get('server-port')) || 25565,
       maxPlayers: Number(properties.get('max-players')) || 20,
       gamemode: properties.get('gamemode') ?? 'survival',
       difficulty: properties.get('difficulty') ?? 'easy',
@@ -157,7 +187,7 @@ export class ManagedServer extends EventEmitter<Events> {
     const child = new ServerProcess({
       directory: this.directory,
       java: command.java,
-      args: [...command.jvmArgs, ...command.target, ...command.programArgs],
+      args: [UTF8_CONSOLE, ...command.jvmArgs, ...command.target, ...command.programArgs],
       guard,
     });
     this.process = child;
@@ -171,11 +201,15 @@ export class ManagedServer extends EventEmitter<Events> {
     const line = this.parser.parse(raw, Date.now());
     if (this.answerQuery(line.text)) return;
     this.console.push(line);
-    if (this.console.length > CONSOLE_LIMIT)
-      this.console.splice(0, this.console.length - CONSOLE_LIMIT);
+    this.trimConsole();
     this.outbox.push(line);
     this.outboxTimer ??= setTimeout(() => this.flush(), 40);
     this.interpret(line);
+  }
+
+  private trimConsole(): void {
+    if (this.console.length > CONSOLE_LIMIT)
+      this.console.splice(0, this.console.length - CONSOLE_LIMIT);
   }
 
   private flush(): void {
@@ -256,6 +290,7 @@ export class ManagedServer extends EventEmitter<Events> {
     this.send(command);
     const line = this.parser.command(command.trim(), Date.now());
     this.console.push(line);
+    this.trimConsole();
     this.outbox.push(line);
     this.flush();
   }
@@ -302,28 +337,32 @@ export class ManagedServer extends EventEmitter<Events> {
   }
 
   private async finish(info: ExitInfo): Promise<void> {
+    const clean = info.code === 0 && this.state === 'stopping';
+    if (this.metricTimer) clearInterval(this.metricTimer);
+    if (this.slowStopTimer) clearInterval(this.slowStopTimer);
+    this.metricTimer = null;
+    this.slowStopTimer = null;
+    this.process = null;
+    this.state = 'stopping';
     this.flush();
-    const reachedReady = this.readyAt !== undefined;
-    const wasStopping = this.state === 'stopping';
-    const clean = info.code === 0 && wasStopping;
-    const diagnosis = clean || info.forced ? undefined : await this.explain(info, reachedReady);
+    for (const query of this.queries) query.finish(query.collected);
+    this.players.clear();
+    this.emptySince = undefined;
+    this.emit('change');
+
+    const diagnosis =
+      clean || info.forced ? undefined : await this.attempt(() => this.explain(info));
     const exit: LastExit = {
       at: Date.now(),
       outcome: info.forced ? 'forced' : clean ? 'clean' : 'crashed',
       ...(diagnosis ? { diagnosis } : {}),
     };
-
-    if (this.metricTimer) clearInterval(this.metricTimer);
-    if (this.slowStopTimer) clearInterval(this.slowStopTimer);
-    this.metricTimer = null;
-    this.slowStopTimer = null;
-    for (const query of this.queries) query.finish(query.collected);
-    this.process = null;
-    this.players.clear();
-    this.emptySince = undefined;
-    await this.meta.update({ lastExit: exit });
-    await clearSession(this.directory);
-    this.facts = await ManagedServer.readFacts(this.id, this.directory);
+    await this.attempt(() => this.meta.update({ lastExit: exit }));
+    await this.attempt(() => clearSession(this.directory));
+    await this.attempt(() => this.applyPendingProperties());
+    await this.attempt(async () => {
+      this.facts = await ManagedServer.readFacts(this.id, this.directory);
+    });
     this.state = 'stopped';
     this.startedAt = undefined;
     this.record(exit.outcome === 'crashed' ? 'crashed' : 'stopped', {
@@ -334,12 +373,26 @@ export class ManagedServer extends EventEmitter<Events> {
     this.releaseWaiters();
   }
 
-  private async explain(info: ExitInfo, reachedReady: boolean): Promise<Diagnosis> {
+  private attempt<T>(work: () => Promise<T>): Promise<T | undefined> {
+    return work().catch((error: unknown) => {
+      this.emit('fault', error);
+      return undefined;
+    });
+  }
+
+  private async applyPendingProperties(): Promise<void> {
+    const { pendingProperties } = this.meta.data;
+    if (Object.keys(pendingProperties).length === 0) return;
+    await updateProperties(this.directory, pendingProperties);
+    await this.meta.update({ pendingProperties: {} });
+  }
+
+  private async explain(info: ExitInfo): Promise<Diagnosis> {
     const crashReport = await this.newestCrashReport();
     return diagnose({
       lines: this.console.slice(-DIAGNOSIS_LINES).map(line => line.raw),
       exitCode: info.code,
-      stage: reachedReady ? 'running' : 'starting',
+      stage: this.readyAt === undefined ? 'starting' : 'running',
       port: this.facts.port,
       memoryMb: this.memoryLimit,
       ...(await describeSituation(this.directory, this.facts)),
@@ -395,7 +448,8 @@ export class ManagedServer extends EventEmitter<Events> {
     return false;
   }
 
-  waitForLine(pattern: RegExp, timeoutMs: number): Promise<boolean> {
+  waitForSystemLine(pattern: RegExp, timeoutMs: number): Promise<boolean> {
+    this.flush();
     return new Promise(resolve => {
       const done = (found: boolean): void => {
         clearTimeout(timer);
@@ -404,7 +458,7 @@ export class ManagedServer extends EventEmitter<Events> {
         resolve(found);
       };
       const check = (lines: ConsoleLine[]): void => {
-        if (lines.some(line => pattern.test(line.text))) done(true);
+        if (lines.some(line => line.kind === 'system' && pattern.test(line.text))) done(true);
       };
       const abandon = (): void => done(false);
       const timer = setTimeout(abandon, timeoutMs);
@@ -427,6 +481,7 @@ export class ManagedServer extends EventEmitter<Events> {
         ...usage,
         ...(this.lastTick === undefined ? {} : { tick: this.lastTick }),
       };
+      this.lastTick = undefined;
       this.samples.push(sample);
       if (this.samples.length > METRIC_LIMIT) this.samples.shift();
       this.emit('metric', sample);
@@ -457,12 +512,13 @@ export class ManagedServer extends EventEmitter<Events> {
 
   async history(): Promise<ConsoleLine[]> {
     if (this.console.length > 0) return [...this.console];
-    const path = join(this.directory, 'logs', 'latest.log');
-    const text = await readTextIfExists(path);
-    if (text === null) return [];
+    const log =
+      (await readTail(join(this.directory, 'logs', 'latest.log'))) ??
+      (await readTail(join(this.directory, 'server.log')));
+    if (!log) return [];
     const parser = createLineParser();
-    const timeOf = createLogClock((await stat(path)).mtimeMs);
-    return text
+    const timeOf = createLogClock(log.modifiedAt);
+    return log.text
       .split(/\r?\n/)
       .filter(Boolean)
       .slice(-CONSOLE_LIMIT)

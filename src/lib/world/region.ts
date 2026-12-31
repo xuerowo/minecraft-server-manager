@@ -110,15 +110,17 @@ export class RegionFile {
   }
 }
 
+const LIMIT = { maxOutputLength: 64 * 1024 * 1024 };
+
 const expectedLength = (packed: Buffer): number =>
   Math.min(256 * 1024, Math.max(16 * 1024, packed.length * 12));
 
 export const unpackChunk = async ({ compression, bytes }: PackedChunk): Promise<Buffer> => {
   switch (compression) {
     case 1:
-      return gunzipAsync(bytes);
+      return gunzipAsync(bytes, LIMIT);
     case 2:
-      return inflateAsync(bytes, { chunkSize: expectedLength(bytes) });
+      return inflateAsync(bytes, { ...LIMIT, chunkSize: expectedLength(bytes) });
     case 3:
       return bytes;
     case 4:

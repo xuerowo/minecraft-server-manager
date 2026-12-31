@@ -2,6 +2,7 @@ import type { Messages } from '../index';
 
 export const network: Messages['network'] = {
   address: {
+    failed: '上次测试连不到这个地址，先不要传给朋友。',
     lan: '和你用同一个 Wi-Fi 或同一台路由器的人，用这个地址。',
     vpn: '和你在同一个 {name} 网络里的朋友，用这个地址。',
     public: '在其他地方的朋友，用这个地址。',

@@ -3,6 +3,7 @@
 在自己的 Windows 電腦上開 Minecraft Java 版伺服器，和朋友一起玩。每台伺服器用自己世界的俯視圖當封面，點進去就能管理控制台、玩家、世界、備份和模組。
 
 這不是 Minecraft 官方產品，未經 Mojang 或 Microsoft 核准，也與兩者無關。
+NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT.
 
 ## 功能
 

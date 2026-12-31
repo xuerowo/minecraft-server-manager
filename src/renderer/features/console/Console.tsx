@@ -2,17 +2,19 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { ArrowDown, ChevronRight, Copy, FileText, Search } from 'lucide-react';
 import {
   useDeferredValue,
+  useId,
   useLayoutEffect,
   useMemo,
   useRef,
   useState,
   type KeyboardEvent,
 } from 'react';
+import { complete, suggest } from '@shared/commandHints';
 import type { ConsoleLine, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { useFormat } from '../../lib/format';
 import { useText } from '../../lib/i18n';
-import { attempt, useStore } from '../../lib/store';
+import { attempt, rememberCommand, useStore } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, classes, IconButton, Input, Segments } from '../../ui/controls';
 import { copyText } from '../overview/Overview';
@@ -28,8 +30,8 @@ interface Row {
 const NO_LINES: ConsoleLine[] = [];
 const UNSIGNED = /^\[Not Secure\] /;
 const SPEAKER = /^<[^>]*> ?/;
-const HISTORY_LIMIT = 100;
-const history = new Map<string, string[]>();
+const NO_COMMANDS: string[] = [];
+const UPWARD_KEYS = ['ArrowUp', 'PageUp', 'Home'];
 
 const matches = (line: ConsoleLine, filter: Filter): boolean => {
   switch (filter) {
@@ -124,6 +126,10 @@ const LogView = ({ rows, raw, blank }: { rows: Row[]; raw: boolean; blank: strin
         tabIndex={0}
         aria-label={t('tab.console')}
         onWheel={event => event.deltaY < 0 && setPinned(false)}
+        onKeyDown={event => {
+          if (UPWARD_KEYS.includes(event.key) || (event.key === ' ' && event.shiftKey))
+            setPinned(false);
+        }}
         onScroll={event => {
           const { scrollHeight, scrollTop, clientHeight } = event.currentTarget;
           if (scrollHeight - scrollTop - clientHeight < 8) setPinned(true);
@@ -176,38 +182,88 @@ const Prompt = ({ server }: { server: ServerSummary }) => {
   const t = useText();
   const [text, setText] = useState('');
   const [cursor, setCursor] = useState(0);
+  const [typing, setTyping] = useState(false);
+  const [marked, setMarked] = useState(0);
+  const listId = useId();
   const enabled = server.state === 'running' || server.state === 'starting';
-  const past = history.get(server.id) ?? [];
+  const past = useStore(state => state.commands[server.id]) ?? NO_COMMANDS;
+  const hints = typing
+    ? suggest(
+        text,
+        server.players.map(player => player.name),
+      )
+    : [];
+  const open = hints.length > 0;
+
+  const edit = (value: string, suggesting: boolean): void => {
+    setText(value);
+    setTyping(suggesting);
+    setMarked(0);
+  };
 
   const send = async (): Promise<void> => {
     const command = text.trim().replace(/^\//, '');
     if (!command || !(await attempt(call('server.command', { id: server.id, command })))) return;
-    history.set(
-      server.id,
-      [...past.filter(item => item !== command), command].slice(-HISTORY_LIMIT),
-    );
-    setText('');
+    rememberCommand(server.id, command);
+    edit('', false);
     setCursor(0);
   };
 
   const recall = (event: KeyboardEvent): void => {
     if (event.key === 'Enter' && !event.nativeEvent.isComposing) void send();
+    if (open && event.key === 'Escape') setTyping(false);
+    const choice = hints[marked];
+    if (choice && event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault();
+      edit(complete(text, choice), true);
+      return;
+    }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
     event.preventDefault();
+    if (open) {
+      const step = event.key === 'ArrowUp' ? -1 : 1;
+      setMarked((marked + step + hints.length) % hints.length);
+      return;
+    }
     const next = Math.min(past.length, Math.max(0, cursor + (event.key === 'ArrowUp' ? 1 : -1)));
     setCursor(next);
-    setText(next === 0 ? '' : (past.at(-next) ?? ''));
+    edit(next === 0 ? '' : (past.at(-next) ?? ''), false);
   };
 
   return (
     <div className={css.prompt}>
       <ChevronRight size={17} />
+      {open && (
+        <ul id={listId} role="listbox" aria-label={t('console.hints')} className={css.hints}>
+          {hints.map((hint, index) => (
+            <li
+              key={hint}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === marked}
+              onPointerDown={event => {
+                event.preventDefault();
+                edit(complete(text, hint), true);
+              }}
+            >
+              {hint}
+              {index === marked && <kbd>Tab</kbd>}
+            </li>
+          ))}
+        </ul>
+      )}
       <Input
         value={text}
         disabled={!enabled}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={open ? `${listId}-${marked}` : undefined}
+        onBlur={() => setTyping(false)}
         aria-label={t('console.command')}
         placeholder={t(enabled ? 'console.placeholder' : 'console.disabled')}
-        onChange={event => setText(event.target.value)}
+        onChange={event => edit(event.target.value, true)}
         onKeyDown={recall}
       />
       <Button tone="primary" disabled={!enabled || !text.trim()} onClick={() => void send()}>

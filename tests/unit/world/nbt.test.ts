@@ -61,4 +61,23 @@ describe('parseNbt', () => {
     expect(parseCompressedNbt(gzipSync(bytes))).toEqual({ value: 7 });
     expect(parseCompressedNbt(bytes)).toEqual({ value: 7 });
   });
+
+  it('refuses gzip data that unpacks to an unreasonable size', () => {
+    expect(() => parseCompressedNbt(gzipSync(Buffer.alloc(65 * 1024 * 1024)))).toThrow(RangeError);
+  });
+
+  it('refuses a small file that would create millions of values', () => {
+    const bytes = encodeNbt({ list: tag.bytes(Buffer.alloc(5_000_000)) });
+    const at = bytes.indexOf('list') + 4;
+    bytes[at - 7] = 9;
+    const list = Buffer.concat([bytes.subarray(0, at), Buffer.from([1]), bytes.subarray(at)]);
+    expect(() => parseNbt(list)).toThrow(/too many/);
+  });
+
+  it('never moves backwards on negative lengths', () => {
+    const bytes = encodeNbt({ bytes: tag.bytes(Buffer.alloc(4)) });
+    bytes.writeInt32BE(-15, bytes.indexOf('bytes') + 5);
+    expect(() => parseNbt(bytes, new Set(['bytes']))).toThrow(/truncated/);
+    expect(() => parseNbt(bytes)).toThrow(/truncated/);
+  });
 });

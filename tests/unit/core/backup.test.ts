@@ -1,12 +1,15 @@
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { readdir, rm, truncate, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, onTestFinished, test } from 'vitest';
+import { AppError } from '@shared/errors';
 import type { BackupInfo } from '@shared/types';
 import { BackupStore, createBackup, restoreBackup, selectExpired } from '@lib/backup';
 import { META_DIR } from '@lib/layout';
+import { readProperties } from '@lib/propertiesFile';
 import { recoverInterruptedSwap, Swap } from '@lib/swap';
+import { createVerifiedZip, withZip } from '@lib/zip';
 import { readTree, temporaryDirectory, writeTree } from '../../helpers/temp';
 
 const FILES = {
@@ -27,6 +30,7 @@ const setup = async () => {
   await writeTree(directory, FILES);
   const subject = {
     id: 'a',
+    key: 'key-a',
     name: '甲',
     directory,
     worldName: '島國 V1',
@@ -36,20 +40,24 @@ const setup = async () => {
   return { directory, subject, store: new BackupStore(join(root, 'backups')) };
 };
 
-const lockExclusively = async (path: string): Promise<void> => {
+const lockExclusively = async (path: string): Promise<() => Promise<void>> => {
   const script = `$f=[IO.File]::Open('${path}','Open','Read','None');Write-Output ready;[Console]::In.ReadLine()`;
   const child = spawn('powershell', ['-NoProfile', '-Command', script], {
     stdio: ['pipe', 'pipe', 'ignore'],
   });
   await once(child.stdout, 'data');
-  onTestFinished(async () => {
-    const closed = once(child, 'close');
+  const closed = once(child, 'close');
+  const release = async (): Promise<void> => {
     child.stdin.end('\n');
     await closed;
-  });
+  };
+  onTestFinished(release);
+  return release;
 };
 
 const worldOnly = { world: true, settings: false, playerLists: false, mods: false };
+
+const code = (error: unknown): string => (error instanceof AppError ? error.code : String(error));
 
 describe('備份', () => {
   test('包含世界、設定與名單，略過可重新產生的檔案', async () => {
@@ -61,7 +69,6 @@ describe('備份', () => {
       note: '開打魔王前',
       worldName: '島國 V1',
       expires: false,
-      legacy: false,
     });
   });
 
@@ -118,15 +125,76 @@ describe('還原', () => {
     expect(Object.keys(after).filter(name => /r\.9\.9|the_end|worldstead/.test(name))).toEqual([]);
   });
 
-  test('世界改名後還原到目前的名稱', async () => {
+  test('備份的世界不是使用中的那個時，放回原本的資料夾並切換過去', async () => {
     const { directory, subject, store } = await setup();
     const path = await createBackup(store.directory, subject, 'manual');
-    await restoreBackup(path, directory, '新名字', { ...worldOnly, settings: true });
+    await writeTree(directory, {
+      '新世界/level.dat': 'other',
+      'server.properties': 'level-name=新世界\nmotd=new\n',
+      '島國 V1/region/r.9.9.mca': 'leftover',
+    });
+    await restoreBackup(path, directory, '新世界', worldOnly);
     const after = await readTree(directory);
-    expect(after['新名字/level.dat']).toBe('level');
-    expect(after['新名字_nether/level.dat']).toBe('nether');
+    expect(after['島國 V1/level.dat']).toBe('level');
+    expect(after['島國 V1/region/r.9.9.mca']).toBeUndefined();
+    expect(after['新世界/level.dat']).toBe('other');
+    expect(after['server.properties']).toContain('motd=new');
+    expect((await readProperties(directory)).get('level-name')).toBe('島國 V1');
+  });
+
+  test('只還原設定時，使用中的世界不變，其他世界不會被混進備份', async () => {
+    const { directory, subject, store } = await setup();
+    await writeTree(directory, { '別的世界/level.dat': 'x', '別的世界/region/r.0.0.mca': 'old' });
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, {
+      '別的世界/region/r.0.0.mca': 'new',
+      'server.properties': 'level-name=別的世界\nmotd=new\n',
+    });
+    await restoreBackup(path, directory, '別的世界', {
+      ...worldOnly,
+      world: false,
+      settings: true,
+    });
+    const after = await readTree(directory);
+    expect(after['別的世界/region/r.0.0.mca']).toBe('new');
     expect(after['server.properties']).toContain('motd=old');
-    expect(after['server.properties']).not.toContain('level-name=島國');
+    expect((await readProperties(directory)).get('level-name')).toBe('別的世界');
+  });
+
+  test('備份之後才加的模組與名單會一起移除', async () => {
+    const { directory, subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, { 'mods/new.jar': 'x', 'whitelist.json': '[1]' });
+    await restoreBackup(path, directory, '島國 V1', {
+      world: false,
+      settings: false,
+      playerLists: true,
+      mods: true,
+    });
+    const after = await readTree(directory);
+    expect(after['mods/new.jar']).toBeUndefined();
+    expect(after['whitelist.json']).toBeUndefined();
+    expect(after['ops.json']).toBe('[1]');
+  });
+
+  test('升級前備份會連程式與啟動指令一起換回，新程式不殘留', async () => {
+    const { directory, subject, store } = await setup();
+    const script = (jar: string): string => `@echo off\r\njava -Xmx2G -jar ${jar} nogui\r\n`;
+    await rm(join(directory, 'server.jar'));
+    await writeTree(directory, {
+      'paper-1.20.1.jar': 'old',
+      'start.bat': script('paper-1.20.1.jar'),
+    });
+    const path = await createBackup(store.directory, subject, 'before-upgrade');
+    await rm(join(directory, 'paper-1.20.1.jar'));
+    await writeTree(directory, { 'server.jar': 'new', 'start.bat': script('server.jar') });
+    await restoreBackup(path, directory, '島國 V1', worldOnly, {
+      program: { currentJar: 'server.jar' },
+    });
+    const after = await readTree(directory);
+    expect(after['paper-1.20.1.jar']).toBe('old');
+    expect(after['server.jar']).toBeUndefined();
+    expect(after['start.bat']).toContain('paper-1.20.1.jar');
   });
 
   test('世界檔案被占用時整個退回原狀', async () => {
@@ -134,27 +202,111 @@ describe('還原', () => {
     const path = await createBackup(store.directory, subject, 'manual');
     await writeFile(join(directory, 'ops.json'), '[3]');
     const before = await readTree(directory);
-    await lockExclusively(join(directory, '島國 V1_nether', 'level.dat'));
+    const release = await lockExclusively(join(directory, '島國 V1_nether', 'level.dat'));
     await expect(
       restoreBackup(path, directory, '島國 V1', { ...worldOnly, playerLists: true }),
     ).rejects.toMatchObject({ code: 'file-locked' });
+    await release();
     expect(await readdir(join(directory, META_DIR))).toEqual([]);
-    expect(await readTree(directory).catch(() => before)).toEqual(before);
+    expect(await readTree(directory)).toEqual(before);
   });
 
-  test('替換到一半程式被殺，下次開啟時退回原狀', async () => {
+  test('連退回都失敗時保留原檔，之後能復原', async () => {
     const { directory } = await setup();
     const before = await readTree(directory);
     const swap = new Swap(directory);
     await swap.prepare();
-    await writeTree(swap.stage, { 'ops.json': '[9]', 'extra.json': 'x' });
-    const crash = new Promise<void>(() => undefined);
-    void swap.apply(['ops.json', 'extra.json', '島國 V1'], () => crash);
-    await expect.poll(async () => (await readTree(directory))['ops.json']).toBe('[9]');
-    await expect.poll(async () => (await readTree(directory))['extra.json']).toBe('x');
+    await writeTree(swap.stage, { 'ops.json': '[9]', '島國 V1/level.dat': 'new' });
+    const releaseNether = await lockExclusively(join(directory, '島國 V1_nether', 'level.dat'));
+    const job = swap.apply(['島國 V1', 'ops.json', '島國 V1_nether']).catch(code);
+    const meta = join(directory, META_DIR);
+    await expect
+      .poll(() => readFile(join(directory, '島國 V1/level.dat'), 'utf8').catch(() => ''))
+      .toBe('new');
+    const aside = (await readdir(meta)).find(name => name.startsWith('old-'))!;
+    const releaseOriginal = await lockExclusively(join(meta, aside, '島國 V1', 'level.dat'));
+    expect(await job).toBe('swap-incomplete');
+    await swap.discardStage();
+    await Promise.all([releaseNether(), releaseOriginal()]);
+    expect(await readFile(join(meta, aside, '島國 V1', 'level.dat'), 'utf8')).toBe('level');
+    await expect(new Swap(directory).apply(['ops.json'])).rejects.toMatchObject({
+      code: 'swap-incomplete',
+    });
     expect(await recoverInterruptedSwap(directory)).toBe('rolled-back');
-    const after = await readTree(directory);
-    expect(after).toEqual(before);
+    expect(await readTree(directory)).toEqual(before);
+  }, 30_000);
+
+  test('外來的復原紀錄指向別處時，不移動也不刪除任何東西', async () => {
+    const { directory } = await setup();
+    const root = join(directory, '..', '..');
+    await writeTree(root, { 'precious.txt': 'keep' });
+    const id = '6f1a1f38-7a07-4a8e-9a7d-0c5b8a3c1c11';
+    for (const path of [
+      '../../precious.txt',
+      'C:/precious.txt',
+      '.worldstead/x',
+      'a/../../b',
+      '',
+    ]) {
+      const journal = { id, committed: false, targets: [{ path, existed: false }] };
+      await writeTree(directory, { '.worldstead/swap.json': JSON.stringify(journal) });
+      await expect(recoverInterruptedSwap(directory)).rejects.toMatchObject({
+        code: 'swap-record-damaged',
+      });
+    }
+    expect((await readTree(root))['precious.txt']).toBe('keep');
+  });
+});
+
+describe('備份列表', () => {
+  test('一份損壞不影響其他份，殘留的暫存檔會清掉', async () => {
+    const { subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'hourly');
+    const folder = join(store.directory, 'a');
+    await writeFile(join(folder, 'broken.zip'), 'not a zip');
+    await createVerifiedZip(join(folder, 'odd.zip'), [], {
+      extra: [{ name: 'worldstead-backup.json', content: '{oops' }],
+    });
+    await writeFile(join(folder, '2026-01-01_00-00-00-000_hourly.zip.partial'), 'x');
+    await writeFile(join(folder, '我的檔案.partial'), 'x');
+    await store.sweep();
+    const found = await store.list({ id: 'a', name: '甲', key: 'key-a' });
+    expect(found.filter(info => !info.damaged).map(info => info.id)).toEqual([path]);
+    expect(found.filter(info => info.damaged)).toHaveLength(2);
+    expect((await readdir(folder)).filter(name => name.endsWith('.partial'))).toEqual([
+      '我的檔案.partial',
+    ]);
+  });
+
+  test('同名伺服器重建後，不會清掉前一台的備份', async () => {
+    const { subject, store } = await setup();
+    await createBackup(store.directory, subject, 'hourly');
+    const owner = (key: string) => ({ id: 'a', name: '甲', key });
+    expect((await store.list(owner('key-a')))[0]?.expires).toBe(true);
+    expect((await store.list(owner('key-b')))[0]?.expires).toBe(false);
+    expect(await store.prune(0, new Map([['a', owner('key-b')]]))).toEqual([]);
+  });
+
+  test('刪除伺服器前，把留在裡面的舊備份搬到備份資料夾', async () => {
+    const { directory, subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'manual');
+    await mkdir(join(directory, 'backups'));
+    await writeFile(join(directory, 'backups', '打王前_1.zip'), await readFile(path));
+    await store.rescue({ id: 'a', name: '甲', directory });
+    expect((await store.list({ id: 'a', name: '甲' })).map(info => info.id)).toContain(
+      join(store.directory, 'a', '打王前_1.zip'),
+    );
+  });
+
+  test('世界放在別的硬碟並用連結接回來時，內容也會備份到', async () => {
+    const { directory, subject, store } = await setup();
+    const elsewhere = join(directory, '..', '..', 'elsewhere');
+    await writeTree(elsewhere, { 'r.0.0.mca': 'linked' });
+    await symlink(elsewhere, join(directory, '島國 V1', 'DIM1'), 'junction');
+    await symlink(directory, join(directory, '島國 V1', 'loop'), 'junction');
+    const path = await createBackup(store.directory, subject, 'manual');
+    const names = await withZip(path, zip => Promise.resolve(zip.entries.map(entry => entry.name)));
+    expect(names).toContain('島國 V1/DIM1/r.0.0.mca');
   });
 });
 
@@ -168,7 +320,7 @@ describe('保留規則', () => {
       size,
     }) as BackupInfo;
 
-  test('保留最近 24 份、每日 7 份、每週 4 份', () => {
+  test('保留每小時 24 份、每日 7 份、每週 4 份', () => {
     const all = Array.from({ length: 24 * 60 }, (_, hour) => make('a', hour));
     const expired = new Set(selectExpired(all, Infinity));
     const kept = all.filter(info => !expired.has(info));
@@ -188,6 +340,13 @@ describe('保留規則', () => {
       ...newestPer(startOfWeek, 4),
     ]);
     expect(new Set(kept.map(info => info.id))).toEqual(expected);
+  });
+
+  test('短時間內多次還原時，最近的每一份都還在，較早的整點備份也沒被擠掉', () => {
+    const burst = Array.from({ length: 30 }, (_, index) => make('a', index / 60));
+    const hourly = Array.from({ length: 10 }, (_, index) => make('a', index + 2));
+    const expired = selectExpired([...burst, ...hourly], Infinity).map(info => info.id);
+    expect(expired).toEqual(burst.slice(24).map(info => info.id));
   });
 
   test('超過總上限時先刪最舊的，但每台至少留最新一份', () => {

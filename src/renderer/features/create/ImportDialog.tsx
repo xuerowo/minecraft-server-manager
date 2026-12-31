@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { CreatableKind, ImportPreview, ServerSummary } from '@shared/types';
+import type { CreatableKind, ImportPreview, ServerSummary, WorldPreview } from '@shared/types';
 import { call } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useCall } from '../../lib/hooks';
@@ -20,31 +20,32 @@ import {
   VersionField,
 } from './fields';
 import { finishCreating } from './finish';
+import { isRelease, useVersionChoice } from './versions';
 
-const Facts = ({ preview }: { preview: ImportPreview }) => {
+const Facts = ({ world }: { world: WorldPreview }) => {
   const t = useText();
   return (
     <div className={css.facts}>
-      <b>{preview.worldName}</b>
+      <b>{world.worldName}</b>
       <span>
-        {preview.version
-          ? t('import.madeWith', { version: preview.version })
+        {world.version
+          ? t('import.madeWith', { version: world.version })
           : t('import.unknownVersion')}
       </span>
-      <span className="num">{formatBytes(preview.size)}</span>
-      {preview.hasDatapacks && <span>{t('import.datapacks')}</span>}
-      {preview.hasResourcePack && <span>{t('import.resourcePack')}</span>}
+      <span className="num">{formatBytes(world.size)}</span>
+      {world.hasDatapacks && <span>{t('import.datapacks')}</span>}
+      {world.hasResourcePack && <span>{t('import.resourcePack')}</span>}
     </div>
   );
 };
 
 const WorldChoice = (props: {
-  preview: ImportPreview;
+  worlds: WorldPreview[];
   value: number;
   onChange: (index: number) => void;
 }) => {
   const t = useText();
-  if (props.preview.candidates.length < 2) return null;
+  if (props.worlds.length < 2) return null;
   return (
     <Field label={t('import.choose')}>
       {id => (
@@ -53,9 +54,10 @@ const WorldChoice = (props: {
           label={t('import.choose')}
           value={String(props.value)}
           onChange={value => props.onChange(Number(value))}
-          options={props.preview.candidates.map((label, index) => ({
+          options={props.worlds.map(({ label, version, size }, index) => ({
             value: String(index),
             label,
+            note: [version, formatBytes(size)].filter(Boolean).join(t('common.listMark')),
           }))}
         />
       )}
@@ -63,15 +65,25 @@ const WorldChoice = (props: {
   );
 };
 
-const ImportForm = ({ preview }: { preview: ImportPreview }) => {
+const ImportForm = (props: {
+  preview: ImportPreview;
+  world: WorldPreview;
+  worldIndex: number;
+  onChoose: (index: number) => void;
+}) => {
+  const { preview, world, worldIndex, onChoose } = props;
   const t = useText();
-  const [name, setName] = useState(preview.suggestedName.slice(0, 60));
+  const [typedName, setName] = useState<string | null>(null);
+  const name = typedName ?? world.suggestedName.slice(0, 60);
   const [kind, setKind] = useState<CreatableKind>('vanilla');
-  const [version, setVersion] = useState('');
-  const [worldIndex, setWorldIndex] = useState(0);
+  const choice = useVersionChoice(kind, {
+    preferred: world.version,
+    minimum: world.version && isRelease(world.version) ? world.version : undefined,
+  });
+  const { version } = choice;
   const options = useNewServer();
   const ready = name.trim() !== '' && version !== '' && isPort(options.port) && options.acceptEula;
-  const differs = preview.version !== undefined && version !== '' && version !== preview.version;
+  const differs = world.version !== undefined && version !== '' && version !== world.version;
 
   const submit = (): void => {
     const { port, maxMemoryMb, acceptEula } = options;
@@ -94,8 +106,8 @@ const ImportForm = ({ preview }: { preview: ImportPreview }) => {
 
   return (
     <>
-      <Facts preview={preview} />
-      <WorldChoice preview={preview} value={worldIndex} onChange={setWorldIndex} />
+      <Facts world={world} />
+      <WorldChoice worlds={preview.worlds} value={worldIndex} onChange={onChoose} />
       <Field label={t('create.name')}>
         {id => (
           <Input
@@ -109,13 +121,8 @@ const ImportForm = ({ preview }: { preview: ImportPreview }) => {
       <KindField value={kind} onChange={setKind} />
       <div className={page.pair}>
         <VersionField
-          kind={kind}
-          value={version}
-          preferred={preview.version}
-          onChange={setVersion}
-          hint={
-            differs ? t('import.versionDiffers', { version: preview.version ?? '' }) : undefined
-          }
+          choice={choice}
+          hint={differs ? t('import.versionDiffers', { version: world.version ?? '' }) : undefined}
         />
         <PortField value={options.port} onChange={options.setPort} />
       </div>
@@ -133,12 +140,14 @@ const ImportForm = ({ preview }: { preview: ImportPreview }) => {
 export const ImportDialog = ({ path }: { path: string }) => {
   const t = useText();
   const { data, error, reload } = useCall('servers.inspect-world', { path });
+  const [worldIndex, setWorldIndex] = useState(0);
+  const world = data?.worlds[worldIndex];
   return (
     <Dialog wide title={t('import.title')} onClose={closeDialog}>
       {error ? (
         <Failed error={error} onRetry={() => void reload()} />
-      ) : data ? (
-        <ImportForm preview={data} />
+      ) : data && world ? (
+        <ImportForm preview={data} world={world} worldIndex={worldIndex} onChoose={setWorldIndex} />
       ) : (
         <Loading />
       )}
@@ -150,12 +159,13 @@ export const ReplaceWorldDialog = ({ server, path }: { server: ServerSummary; pa
   const t = useText();
   const { data, error, reload } = useCall('servers.inspect-world', { path });
   const [worldIndex, setWorldIndex] = useState(0);
+  const world = data?.worlds[worldIndex];
 
   const submit = async (): Promise<void> => {
-    if (!data) return;
+    if (!data || !world) return;
     closeDialog();
     if (await attempt(call('worlds.replace', { id: server.id, token: data.token, worldIndex }))) {
-      say(t('worlds.replaced', { name: data.worldName }));
+      say(t('worlds.replaced', { name: world.worldName }));
     }
   };
 
@@ -165,17 +175,17 @@ export const ReplaceWorldDialog = ({ server, path }: { server: ServerSummary; pa
       lead={t('worlds.replaceLead', { name: server.worldName })}
       onClose={closeDialog}
       actions={
-        <Button tone="primary" disabled={!data} onClick={() => void submit()}>
+        <Button tone="primary" disabled={!world} onClick={() => void submit()}>
           {t('worlds.replaceAction')}
         </Button>
       }
     >
       {error ? (
         <Failed error={error} onRetry={() => void reload()} />
-      ) : data ? (
+      ) : data && world ? (
         <>
-          <Facts preview={data} />
-          <WorldChoice preview={data} value={worldIndex} onChange={setWorldIndex} />
+          <Facts world={world} />
+          <WorldChoice worlds={data.worlds} value={worldIndex} onChange={setWorldIndex} />
         </>
       ) : (
         <Loading />

@@ -65,6 +65,9 @@ export const RestoreDialog = (props: {
           </Checkbox>
         ))}
       </div>
+      {backup.reason === 'before-upgrade' && selection.world && (
+        <p className={css.program}>{t('backups.restoreProgram', { version: backup.version })}</p>
+      )}
     </Dialog>
   );
 };

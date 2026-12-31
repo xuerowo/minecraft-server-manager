@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { Dimension } from '@shared/types';
@@ -11,6 +11,8 @@ import {
   type NbtCompound,
   type NbtValue,
 } from '../nbt';
+import { isMissing } from '../files';
+import { LEVEL_FILES } from '../layout';
 import { listRegions } from './region';
 
 export interface LevelInfo {
@@ -29,8 +31,6 @@ export interface WorldDimension {
   dimension: Dimension;
   directory: string;
 }
-
-const LEVEL_FILES = ['level.dat', 'level.dat_old'];
 
 const DIFFICULTIES = ['peaceful', 'easy', 'normal', 'hard'];
 
@@ -100,11 +100,25 @@ export const readLevel = async (worldDir: string): Promise<LevelInfo> => {
 const isFile = (path: string): Promise<boolean> =>
   stat(path).then(
     info => info.isFile(),
-    () => false,
+    (error: unknown) => !isMissing(error),
   );
 
 export const isWorldDirectory = async (directory: string): Promise<boolean> =>
   (await Promise.all(LEVEL_FILES.map(file => isFile(join(directory, file))))).includes(true);
+
+export const isWorldLocked = async (directory: string): Promise<boolean> => {
+  try {
+    const file = await open(join(directory, 'session.lock'), 'r');
+    try {
+      await file.read(Buffer.alloc(1), 0, 1, 0);
+    } finally {
+      await file.close();
+    }
+    return false;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EBUSY';
+  }
+};
 
 const candidateDirectories = (
   worldDir: string,

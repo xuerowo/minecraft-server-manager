@@ -52,6 +52,9 @@ export const snapshot = async (root: string): Promise<Record<string, string>> =>
   ) as Record<string, string>;
 };
 
+export const sha512 = (content: Buffer): string =>
+  createHash('sha512').update(content).digest('hex');
+
 export const planned = (
   url: string,
   file: string,
@@ -67,6 +70,6 @@ export const planned = (
   dependency: false,
   clientNeeded: false,
   url,
-  sha512: createHash('sha512').update(content).digest('hex'),
+  sha512: sha512(content),
   ...extra,
 });

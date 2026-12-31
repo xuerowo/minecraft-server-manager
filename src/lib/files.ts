@@ -1,7 +1,18 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { access, mkdir, open, readdir, readFile, rename, rm, stat, statfs } from 'node:fs/promises';
-import { basename, dirname, join, relative, sep } from 'node:path';
+import {
+  access,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  statfs,
+} from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { AppError } from '@shared/errors';
 
 const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code;
@@ -29,6 +40,11 @@ export const exists = async (path: string): Promise<boolean> =>
     () => true,
     () => false,
   );
+
+export const isWithin = (parent: string, child: string): boolean => {
+  const path = relative(resolve(parent).toLowerCase(), resolve(child).toLowerCase());
+  return !isAbsolute(path) && path.split(sep)[0] !== '..';
+};
 
 export const isDirectory = async (path: string): Promise<boolean> =>
   stat(path).then(
@@ -94,19 +110,23 @@ export const listFiles = async (
   accept: (relativePath: string, isDirectory: boolean) => boolean = () => true,
 ): Promise<FileEntry[]> => {
   const found: FileEntry[] = [];
-  const visit = async (directory: string): Promise<void> => {
+  const visit = async (directory: string, parents: ReadonlySet<string>): Promise<void> => {
+    const real = await realpath(directory);
+    if (parents.has(real)) return;
+    const visited = new Set([...parents, real]);
     for (const entry of await readdir(directory, { withFileTypes: true })) {
       const absolute = join(directory, entry.name);
       const path = relative(root, absolute).split(sep).join('/');
-      if (entry.isSymbolicLink() || !accept(path, entry.isDirectory())) continue;
-      if (entry.isDirectory()) await visit(absolute);
-      else if (entry.isFile()) {
-        const info = await stat(absolute);
-        found.push({ path, size: info.size, modifiedAt: info.mtimeMs });
-      }
+      const info = await stat(absolute).catch((error: unknown) => {
+        if (isMissing(error)) return null;
+        throw toFileError(error, absolute);
+      });
+      if (!info || !accept(path, info.isDirectory())) continue;
+      if (info.isDirectory()) await visit(absolute, visited);
+      else if (info.isFile()) found.push({ path, size: info.size, modifiedAt: info.mtimeMs });
     }
   };
-  await visit(root);
+  await visit(root, new Set());
   return found;
 };
 

@@ -41,6 +41,7 @@ export const createServices = (settings: SettingsStore): Services => {
   });
   const covers = new CoverService(join(data, 'covers'), maps);
   const manager = new ServerManager(settings.current.serversPath, {
+    machine: settings.machine,
     guard: { executable: process.execPath, script: join(import.meta.dirname, 'guard.js') },
     java: new JavaStore(join(data, 'java')),
     trash: moveToTrash,

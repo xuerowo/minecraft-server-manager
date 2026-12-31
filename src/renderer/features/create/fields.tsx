@@ -1,6 +1,6 @@
 import { ToggleGroup } from 'radix-ui';
-import { useEffect, useMemo, useState } from 'react';
-import type { CreatableKind, VersionOption } from '@shared/types';
+import { useState } from 'react';
+import type { CreatableKind } from '@shared/types';
 import { formatMemory } from '../../lib/format';
 import { useCall } from '../../lib/hooks';
 import { useErrorText, useText } from '../../lib/i18n';
@@ -10,10 +10,10 @@ import { attempt } from '../../lib/store';
 import { call } from '../../lib/api';
 import page from '../../styles/page.module.css';
 import css from './Create.module.css';
+import type { VersionChoice } from './versions';
 
 const KINDS: CreatableKind[] = ['vanilla', 'paper', 'fabric'];
 const MEMORY_STEP = 512;
-const NO_VERSIONS: VersionOption[] = [];
 
 export const KindField = (props: {
   value: CreatableKind;
@@ -43,33 +43,17 @@ export const KindField = (props: {
   );
 };
 
-export const VersionField = (props: {
-  kind: CreatableKind;
-  value: string;
-  onChange: (version: string) => void;
-  preferred?: string | undefined;
+export const VersionField = ({
+  choice,
+  hint,
+}: {
+  choice: VersionChoice;
   hint?: string | undefined;
-  accept?: (version: string) => boolean;
 }) => {
-  const { kind, value, onChange, preferred, hint, accept } = props;
+  const { version, versions, loading, error, pick, reload } = choice;
   const t = useText();
   const errorText = useErrorText();
-  const { data, error, loading, reload } = useCall('servers.versions', { kind });
-  const versions = useMemo(
-    () => (data ?? NO_VERSIONS).filter(({ id }) => !accept || accept(id)),
-    [data, accept],
-  );
-  const known = versions.some(version => version.id === value);
-
-  useEffect(() => {
-    if (loading || known) return;
-    const match =
-      versions.find(({ id }) => id === preferred) ??
-      versions.find(({ channel }) => channel === 'stable') ??
-      versions[0];
-    onChange(match?.id ?? '');
-  }, [loading, known, versions, preferred, onChange]);
-
+  const newest = versions.find(({ channel }) => channel === 'stable')?.id;
   return (
     <Field
       label={t('create.version')}
@@ -87,16 +71,16 @@ export const VersionField = (props: {
           <Select
             id={id}
             label={t('create.version')}
-            value={known ? value : ''}
-            disabled={versions.length === 0}
+            value={version}
+            disabled={version === ''}
             placeholder={t(loading ? 'common.loading' : 'create.version')}
-            onChange={onChange}
-            options={versions.map((version, index) => ({
-              value: version.id,
-              label: version.id,
-              ...(version.channel === 'beta'
+            onChange={pick}
+            options={versions.map(option => ({
+              value: option.id,
+              label: option.id,
+              ...(option.channel === 'beta'
                 ? { note: t('create.beta') }
-                : index === versions.findIndex(({ channel }) => channel === 'stable')
+                : option.id === newest
                   ? { note: t('create.newest') }
                   : {}),
             }))}

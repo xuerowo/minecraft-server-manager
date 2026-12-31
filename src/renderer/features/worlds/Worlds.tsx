@@ -15,7 +15,7 @@ import { call } from '../../lib/api';
 import { formatBytes, useFormat } from '../../lib/format';
 import { useCall, useStamp } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
-import { attempt, openDialog, say } from '../../lib/store';
+import { attempt, openDialog, say, useStore } from '../../lib/store';
 import page from '../../styles/page.module.css';
 import { Button, classes, Field, IconButton, Input, Menu, Switch } from '../../ui/controls';
 import { Confirm } from '../../ui/Confirm';
@@ -163,7 +163,8 @@ export const Worlds = ({ server }: { server: ServerSummary }) => {
   const t = useText();
   const format = useFormat();
   const { id } = server;
-  const stamp = `${useStamp(id)}${server.worldName}${server.version}`;
+  const settings = useStore(state => state.status?.settings);
+  const stamp = `${useStamp(id)}${server.worldName}${server.version}${settings?.backupsPath}${settings?.backupLimitGb}`;
   const worlds = useCall('worlds.list', { id }, stamp);
   const backups = useCall('backups.list', { id }, stamp);
   const usage = useCall('backups.usage', null, stamp);

@@ -1,9 +1,10 @@
+import { RotateCw } from 'lucide-react';
 import { Tabs } from 'radix-ui';
 import { useEffect, useState } from 'react';
 import type { ServerSummary } from '@shared/types';
 import { AppSettingsDialog } from './features/app/AppSettingsDialog';
 import css from './features/app/App.module.css';
-import { CloseHintDialog, QuittingCurtain, StopSlowDialog } from './features/app/lifecycle';
+import { CloseHintDialog, QuittingCurtain, StopDialog } from './features/app/lifecycle';
 import { ConnectDialog } from './features/connect/ConnectDialog';
 import { Console } from './features/console/Console';
 import { CreateDialog } from './features/create/CreateDialog';
@@ -19,8 +20,17 @@ import { Sidebar } from './features/Sidebar';
 import { Stage } from './features/stage/Stage';
 import { Worlds } from './features/worlds/Worlds';
 import { useSelected } from './lib/hooks';
-import { applyLanguage, useLanguage, useText } from './lib/i18n';
-import { hasMods, openDialog, selectTab, useStore, type Tab } from './lib/store';
+import { applyLanguage, useErrorText, useLanguage, useText } from './lib/i18n';
+import {
+  closeDialog,
+  hasMods,
+  openDialog,
+  rescan,
+  selectTab,
+  settleSlowStop,
+  useStore,
+  type Tab,
+} from './lib/store';
 import { Button, classes } from './ui/controls';
 import { Toasts } from './ui/Toasts';
 
@@ -41,8 +51,9 @@ const Pages = ({ tab, server }: { tab: Tab; server: ServerSummary }) => {
   }
 };
 
-const TabBar = ({ tab, server }: { tab: Tab; server: ServerSummary }) => {
+const TabBar = ({ server }: { server: ServerSummary }) => {
   const t = useText();
+  const unsaved = useStore(state => Object.keys(state.drafts[server.id] ?? {}).length > 0);
   const tabs: Tab[] = [
     'overview',
     'console',
@@ -52,21 +63,24 @@ const TabBar = ({ tab, server }: { tab: Tab; server: ServerSummary }) => {
     'settings',
   ];
   return (
-    <Tabs.Root value={tab} onValueChange={value => selectTab(value as Tab)}>
-      <Tabs.List className={css.tabs} aria-label={server.name}>
-        {tabs.map(value => (
-          <Tabs.Trigger key={value} value={value}>
-            {t(value === 'mods' && server.kind === 'paper' ? 'tab.plugins' : `tab.${value}`)}
-          </Tabs.Trigger>
-        ))}
-      </Tabs.List>
-    </Tabs.Root>
+    <Tabs.List className={css.tabs} aria-label={server.name}>
+      {tabs.map(value => (
+        <Tabs.Trigger key={value} value={value}>
+          {t(value === 'mods' && server.kind === 'paper' ? 'tab.plugins' : `tab.${value}`)}
+          {value === 'settings' && unsaved && (
+            <i className={css.unsaved} role="img" aria-label={t('settings.hasDraft')} />
+          )}
+        </Tabs.Trigger>
+      ))}
+    </Tabs.List>
   );
 };
 
 const Dialogs = () => {
   const dialog = useStore(state => state.dialog);
   const servers = useStore(state => state.servers);
+  const slow = useStore(state => state.servers[state.slowStops[0] ?? '']);
+  if (slow) return <StopDialog server={slow} onClose={() => settleSlowStop(slow.id)} />;
   if (!dialog) return null;
   const server = 'id' in dialog ? servers[dialog.id] : undefined;
   switch (dialog.kind) {
@@ -84,8 +98,8 @@ const Dialogs = () => {
       return <AppSettingsDialog />;
     case 'close-hint':
       return <CloseHintDialog />;
-    case 'stop-slow':
-      return server ? <StopSlowDialog server={server} /> : null;
+    case 'force-stop':
+      return server ? <StopDialog server={server} onClose={closeDialog} /> : null;
   }
 };
 
@@ -94,17 +108,37 @@ const Creating = () => {
   const pending = Object.values(tasks).filter(
     task => task.serverId === undefined && (task.kind === 'create' || task.kind === 'import'),
   );
-  return pending.map(task => (
-    <div key={task.id} className={css.creating}>
-      <TaskPanel task={task} />
+  if (pending.length === 0) return null;
+  return (
+    <div className={css.creating}>
+      {pending.map(task => (
+        <TaskPanel key={task.id} task={task} />
+      ))}
     </div>
-  ));
+  );
 };
 
 const Welcome = () => {
   const t = useText();
+  const errorText = useErrorText();
+  const problem = useStore(state => state.problem);
+  if (problem) {
+    return (
+      <main className={css.welcome} role="alert">
+        <h1>{t('welcome.unreadable')}</h1>
+        <p>{errorText(problem)}</p>
+        <Button tone="primary" large icon={RotateCw} onClick={() => void rescan()}>
+          {t('common.retry')}
+        </Button>
+        <Button tone="glass" onClick={() => openDialog({ kind: 'app-settings' })}>
+          {t('appSettings.title')}
+        </Button>
+      </main>
+    );
+  }
   return (
     <main className={css.welcome}>
+      <span>{t('app.tagline')}</span>
       <h1>{t('welcome.title')}</h1>
       <p>{t('welcome.lead')}</p>
       <Button tone="primary" large onClick={() => openDialog({ kind: 'create' })}>
@@ -143,10 +177,12 @@ export const App = () => {
       <div className={css.dragbar} />
       <Sidebar />
       {server && !exploring && (
-        <>
-          <TabBar tab={tab} server={server} />
-          <Pages tab={tab} server={server} />
-        </>
+        <Tabs.Root value={tab} onValueChange={value => selectTab(value as Tab)}>
+          <TabBar server={server} />
+          <Tabs.Content value={tab} tabIndex={-1} className={css.page}>
+            <Pages tab={tab} server={server} />
+          </Tabs.Content>
+        </Tabs.Root>
       )}
       {ready && !server && <Welcome />}
       <Creating />

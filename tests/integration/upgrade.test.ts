@@ -18,12 +18,12 @@ const running = (server: { state: string }) =>
 const code = (error: unknown): string => (error instanceof AppError ? error.code : String(error));
 
 test('升級會先備份並試跑，失敗就完整退回', async () => {
-  const { manager, backups, provisioner, create, servers } = await openWorkspace(guard);
+  const { manager, backups, provisioner, create, servers, stop } = await openWorkspace(guard);
   const id = await create('升級測試', '1.20.1', 25723);
   const server = manager.get(id);
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
   await expect(provisioner.upgrade(id, 'vanilla', '1.19.4').catch(code)).resolves.toBe(
     'downgrade-refused',
   );
@@ -48,7 +48,7 @@ test('升級會先備份並試跑，失敗就完整退回', async () => {
   expect((await readdir(join(servers, id))).filter(name => /stage|swap/i.test(name))).toEqual([]);
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
 
   const upgrade = (await backups.list(id)).find(info => info.reason === 'before-upgrade');
   await backups.restore(id, upgrade!.id, {
@@ -60,5 +60,5 @@ test('升級會先備份並試跑，失敗就完整退回', async () => {
   expect(server.facts.version).toBe('1.20.1');
   await manager.start(id);
   await running(server);
-  await manager.stop(id);
+  await stop(id);
 }, 400_000);

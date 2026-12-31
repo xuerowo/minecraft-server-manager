@@ -43,9 +43,8 @@ const PlanDialog = (props: {
   server: ServerSummary;
   project: ModSearchHit;
   onClose: () => void;
-  onDone: () => void;
 }) => {
-  const { server, project, onClose, onDone } = props;
+  const { server, project, onClose } = props;
   const t = useText();
   const errorText = useErrorText();
   const [plan, setPlan] = useState<ModPlanSummary | null>(null);
@@ -64,10 +63,8 @@ const PlanDialog = (props: {
 
   const install = async (): Promise<void> => {
     onClose();
-    if (!(await attempt(call('mods.install', { id: server.id, projectIds: [project.projectId] }))))
-      return;
-    say(t('modsPage.installed', { name: project.title }));
-    onDone();
+    if (await attempt(call('mods.install', { id: server.id, projectIds: [project.projectId] })))
+      say(t('modsPage.installed', { name: project.title }));
   };
 
   const blocked = plan !== null && (plan.blockers.length > 0 || plan.conflicts.length > 0);
@@ -130,43 +127,40 @@ const PlanDialog = (props: {
   );
 };
 
-const SearchTab = ({
-  server,
-  locked,
-  onInstalled,
-}: {
-  server: ServerSummary;
-  locked: boolean;
-  onInstalled: () => void;
-}) => {
+const SearchTab = ({ server, locked }: { server: ServerSummary; locked: boolean }) => {
   const t = useText();
   const format = useFormat();
   const kind = useProjectKind(server);
   const [query, setQuery] = useState('');
-  const [state, setState] = useState<{
+  const [found, setFound] = useState<{
+    query: string;
     hits: ModSearchHit[];
     total: number;
     offset: number;
   } | null>(null);
-  const [error, setError] = useState<ErrorInfo | null>(null);
+  const [failure, setFailure] = useState<{ query: string; error: ErrorInfo } | null>(null);
+  const state = found?.query === query ? found : null;
+  const error = failure?.query === query ? failure.error : null;
   const [chosen, setChosen] = useState<ModSearchHit | null>(null);
   const [busy, run] = useBusy();
   const ticket = useRef(0);
+  const working = server.task !== undefined;
 
   const load = useCallback(
     async (text: string, offset: number): Promise<void> => {
       const current = ++ticket.current;
-      setError(null);
+      setFailure(null);
       try {
-        const found = await call('mods.search', { id: server.id, query: text, offset });
+        const { hits, total } = await call('mods.search', { id: server.id, query: text, offset });
         if (current !== ticket.current) return;
-        setState(previous => ({
-          total: found.total,
+        setFound(previous => ({
+          query: text,
+          total,
           offset,
-          hits: offset === 0 ? found.hits : [...(previous?.hits ?? []), ...found.hits],
+          hits: offset > 0 && previous?.query === text ? [...previous.hits, ...hits] : hits,
         }));
-      } catch (failure) {
-        if (current === ticket.current) setError(toErrorInfo(failure));
+      } catch (reason) {
+        if (current === ticket.current) setFailure({ query: text, error: toErrorInfo(reason) });
       }
     },
     [server.id],
@@ -175,7 +169,7 @@ const SearchTab = ({
   useEffect(() => {
     const timer = setTimeout(() => void load(query, 0), query ? SEARCH_DELAY_MS : 0);
     return () => clearTimeout(timer);
-  }, [query, load]);
+  }, [query, load, working]);
 
   return (
     <>
@@ -236,17 +230,7 @@ const SearchTab = ({
           </Button>
         </div>
       )}
-      {chosen && (
-        <PlanDialog
-          server={server}
-          project={chosen}
-          onClose={() => setChosen(null)}
-          onDone={() => {
-            onInstalled();
-            void load(query, 0);
-          }}
-        />
-      )}
+      {chosen && <PlanDialog server={server} project={chosen} onClose={() => setChosen(null)} />}
     </>
   );
 };
@@ -263,6 +247,7 @@ const InstalledTab = (props: {
   const { id } = server;
   const kind = useProjectKind(server);
   const [updates, setUpdates] = useState<Map<string, string> | null>(null);
+  const [unknown, setUnknown] = useState<ReadonlySet<string>>(new Set());
   const [removing, setRemoving] = useState<{
     file: string;
     name: string;
@@ -275,11 +260,22 @@ const InstalledTab = (props: {
   const check = (): Promise<void> =>
     run(async () => {
       try {
-        const found = (await call('mods.updates', { id })).flatMap(
-          ({ file, update }): [string, string][] => (update ? [[file, update.version]] : []),
+        const checked = await call('mods.updates', { id });
+        const found = checked.flatMap(({ file, update }): [string, string][] =>
+          update ? [[file, update.version]] : [],
         );
+        const unchecked = checked.filter(mod => mod.updateUnknown);
         setUpdates(new Map(found));
-        if (found.length === 0) say(t('modsPage.upToDate'));
+        setUnknown(new Set(unchecked.map(mod => mod.file)));
+        if (found.length > 0) return;
+        say(
+          unchecked.length === 0
+            ? t('modsPage.upToDate')
+            : t('modsPage.updatesUnknown', {
+                count: unchecked.length,
+                names: unchecked.map(mod => mod.name).join(t('common.listMark')),
+              }),
+        );
       } catch (error) {
         showError(error);
       }
@@ -393,6 +389,7 @@ const InstalledTab = (props: {
                     {t(`mods.problem.${mod.problem}`, { missing: mod.missing?.join(', ') ?? '' })}
                   </span>
                 )}
+                {unknown.has(mod.file) && <span>{t('modsPage.updateUnknown')}</span>}
                 {updates?.has(mod.file) && (
                   <span className={page.good}>
                     {t('modsPage.newVersion', { version: updates.get(mod.file) ?? '' })}
@@ -467,7 +464,7 @@ export const Mods = ({ server }: { server: ServerSummary }) => {
   const t = useText();
   const { id } = server;
   const quick = useCall('mods.list', { id, lookUp: false });
-  const full = useCall('mods.list', { id, lookUp: true });
+  const full = useCall('mods.list', { id, lookUp: true }, String(server.task !== undefined));
   const [view, setView] = useState<'installed' | 'search'>('installed');
   const data = full.data ?? quick.data;
   const locked = server.state !== 'stopped' || server.task !== undefined;
@@ -492,7 +489,7 @@ export const Mods = ({ server }: { server: ServerSummary }) => {
           {server.state !== 'stopped' && <p>{t('modsPage.lockedWhileRunning')}</p>}
         </div>
         {view === 'search' ? (
-          <SearchTab server={server} locked={locked} onInstalled={() => void reload()} />
+          <SearchTab server={server} locked={locked} />
         ) : data ? (
           <InstalledTab
             server={server}

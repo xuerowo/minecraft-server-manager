@@ -2,14 +2,16 @@ import { Check, LocateFixed, Minus, Plus, X } from 'lucide-react';
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type PointerEvent,
+  type RefObject,
 } from 'react';
 import { tileUrl } from '@shared/ipc';
-import type { Dimension, MapPlayer, MapView, ServerSummary } from '@shared/types';
+import type { Dimension, MapView, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
 import { attempt, say } from '../../lib/store';
@@ -19,100 +21,67 @@ import {
   COVER_HEIGHT,
   COVER_WIDTH,
   coverFromCamera,
+  dragged,
   toScreen,
   toWorld,
   visibleTiles,
+  wheeled,
   zoomAt,
   type Camera,
+  type Move,
+  type Point,
   type Size,
 } from './geometry';
+import { useElementSize, useFrameState, usePlayers } from './hooks';
 import css from './Stage.module.css';
+import { PictureShelf } from './tiles';
 
-const POLL_MS = 4_000;
-const TILE_MEMORY = 160;
+const KEY_STEP = 90;
+const POLLING = { delay: 0, interval: 4_000 };
 
-type Picture = HTMLImageElement | 'missing';
-
-const useTiles = (onChange: () => void) => {
-  const cache = useRef(new Map<string, Picture>());
-  return useCallback(
-    (url: string): HTMLImageElement | null => {
-      const known = cache.current.get(url);
-      if (known) {
-        cache.current.delete(url);
-        cache.current.set(url, known);
-        return known !== 'missing' && known.complete ? known : null;
-      }
-      const image = new Image();
-      image.onload = onChange;
-      image.onerror = () => cache.current.set(url, 'missing');
-      image.src = url;
-      cache.current.set(url, image);
-      const [oldest] = cache.current.keys();
-      if (cache.current.size > TILE_MEMORY && oldest) cache.current.delete(oldest);
-      return null;
-    },
-    [onChange],
-  );
-};
-
-const useSize = (target: React.RefObject<HTMLElement | null>): Size => {
-  const [size, setSize] = useState<Size>({ width: window.innerWidth, height: window.innerHeight });
-  useLayoutEffect(() => {
-    const element = target.current;
-    if (!element) return;
-    const observer = new ResizeObserver(() =>
-      setSize({ width: element.clientWidth, height: element.clientHeight }),
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [target]);
-  return size;
-};
+interface Scene {
+  camera: Camera;
+  size: Size;
+  dimension: Dimension;
+  pointer: { left: number; top: number } | null;
+  pictures: number;
+}
 
 export const Explorer = (props: {
   server: ServerSummary;
   view: MapView;
-  grab: { x: number; y: number } | null;
+  cover: string;
+  moves: Move[];
+  holdRef: RefObject<Point | null>;
   onClose: () => void;
 }) => {
-  const { server, view, grab, onClose } = props;
+  const { server, view, cover, moves, holdRef, onClose } = props;
   const t = useText();
+  const keysId = useId();
   const surface = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const size = useSize(surface);
-  const [camera, setCamera] = useState<Camera>(() =>
-    cameraFromCover(view.coverCenter, { width: window.innerWidth, height: window.innerHeight }),
+  const [scene, change] = useFrameState<Scene>(() => {
+    const size = { width: window.innerWidth, height: window.innerHeight };
+    const start = cameraFromCover(view.coverCenter, size);
+    return {
+      camera: moves.reduce((camera, move) => move(camera, size), start),
+      size,
+      dimension: 'overworld',
+      pointer: null,
+      pictures: 0,
+    };
+  });
+  const { camera, size, dimension, pointer, pictures } = scene;
+  const [shelf] = useState(
+    () => new PictureShelf(() => change(now => ({ ...now, pictures: now.pictures + 1 }))),
   );
-  const [dimension, setDimension] = useState<Dimension>('overworld');
-  const [pointer, setPointer] = useState<{ left: number; top: number } | null>(null);
-  const [players, setPlayers] = useState<MapPlayer[]>([]);
-  const [revision, setRevision] = useState(0);
-  const drag = useRef(grab);
-  const redraw = useCallback(() => setRevision(value => value + 1), []);
-  const tileAt = useTiles(redraw);
-  const cover = useMemo(() => {
-    if (!server.cover.url || server.cover.origin !== 'map') return null;
-    const image = new Image();
-    image.src = server.cover.url;
-    return image;
-  }, [server.cover.url, server.cover.origin]);
-
-  useEffect(() => {
-    let active = true;
-    const refresh = (): void => {
-      call('map.players', { id: server.id }).then(
-        list => active && setPlayers(list),
-        () => undefined,
-      );
-    };
-    refresh();
-    const timer = setInterval(refresh, POLL_MS);
-    return () => {
-      active = false;
-      clearInterval(timer);
-    };
-  }, [server.id, server.state]);
+  const players = usePlayers(server.id, server.state, POLLING);
+  const move = useCallback(
+    (step: Move) => change(now => ({ ...now, camera: step(now.camera, now.size) })),
+    [change],
+  );
+  useElementSize(surface, next => change(now => ({ ...now, size: next })));
+  useEffect(() => surface.current?.focus(), []);
 
   useLayoutEffect(() => {
     const target = canvas.current;
@@ -129,16 +98,18 @@ export const Explorer = (props: {
     context.imageSmoothingEnabled = camera.scale < 1;
     context.fillStyle = '#0f1411';
     context.fillRect(0, 0, size.width, size.height);
-    if (cover?.complete && dimension === 'overworld') {
+    const backdrop = cover && dimension === 'overworld' ? shelf.get(cover, cover) : null;
+    if (backdrop) {
       const { x, z, scale } = view.coverCenter;
       const factor = camera.scale / scale;
       const center = toScreen(camera, size, x, z);
       const w = COVER_WIDTH * factor;
       const h = COVER_HEIGHT * factor;
-      context.drawImage(cover, center.left - w / 2, center.top - h / 2, w, h);
+      context.drawImage(backdrop, center.left - w / 2, center.top - h / 2, w, h);
     }
     for (const tile of visibleTiles(camera, size)) {
-      const image = tileAt(
+      const image = shelf.get(
+        `${dimension}/${tile.level}/${tile.x}/${tile.z}`,
         tileUrl(server.id, dimension, tile.level, tile.x, tile.z, view.revision),
       );
       if (image)
@@ -150,7 +121,7 @@ export const Explorer = (props: {
           tile.bottom - tile.top,
         );
     }
-  }, [camera, size, dimension, revision, cover, server.id, tileAt, view]);
+  }, [camera, size, dimension, pictures, cover, server.id, shelf, view]);
 
   const position = useCallback((event: { clientX: number; clientY: number }) => {
     const box = surface.current?.getBoundingClientRect();
@@ -158,52 +129,43 @@ export const Explorer = (props: {
   }, []);
 
   useEffect(() => {
-    const move = (event: globalThis.PointerEvent): void => {
-      const from = drag.current;
+    const follow = (event: globalThis.PointerEvent): void => {
+      const from = holdRef.current;
       if (!from) return;
-      drag.current = { x: event.clientX, y: event.clientY };
-      setCamera(current => ({
-        ...current,
-        x: current.x - (event.clientX - from.x) / current.scale,
-        z: current.z - (event.clientY - from.y) / current.scale,
-      }));
+      const to = { x: event.clientX, y: event.clientY };
+      holdRef.current = to;
+      move(dragged(from, to));
     };
-    const release = (): void => {
-      drag.current = null;
+    const escape = (event: globalThis.KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose();
     };
-    const escape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') onClose();
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', release);
-    window.addEventListener('pointercancel', release);
+    window.addEventListener('pointermove', follow);
     window.addEventListener('keydown', escape);
     return () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', release);
-      window.removeEventListener('pointercancel', release);
+      window.removeEventListener('pointermove', follow);
       window.removeEventListener('keydown', escape);
     };
-  }, [onClose]);
+  }, [holdRef, move, onClose]);
 
   const press = (event: PointerEvent): void => {
-    if (event.button === 0) drag.current = { x: event.clientX, y: event.clientY };
+    if (event.button === 0) holdRef.current = { x: event.clientX, y: event.clientY };
   };
 
-  const zoom = (factor: number, at = { left: size.width / 2, top: size.height / 2 }): void =>
-    setCamera(current => zoomAt(current, size, at.left, at.top, factor));
+  const zoom = (factor: number): void =>
+    move((from, { width, height }) =>
+      zoomAt(from, { width, height }, width / 2, height / 2, factor),
+    );
 
-  const steer = (event: React.KeyboardEvent): void => {
-    const step = 90 / camera.scale;
-    const moves: Record<string, [number, number]> = {
-      ArrowLeft: [-step, 0],
-      ArrowRight: [step, 0],
-      ArrowUp: [0, -step],
-      ArrowDown: [0, step],
+  const steer = (event: KeyboardEvent): void => {
+    if (event.defaultPrevented) return;
+    const shifts: Record<string, [number, number]> = {
+      ArrowLeft: [-KEY_STEP, 0],
+      ArrowRight: [KEY_STEP, 0],
+      ArrowUp: [0, -KEY_STEP],
+      ArrowDown: [0, KEY_STEP],
     };
-    const shift = moves[event.key];
-    if (shift)
-      setCamera(current => ({ ...current, x: current.x + shift[0], z: current.z + shift[1] }));
+    const shift = shifts[event.key];
+    if (shift) move(dragged({ x: shift[0], y: shift[1] }, { x: 0, y: 0 }));
     else if (event.key === '+' || event.key === '=') zoom(1.5);
     else if (event.key === '-') zoom(1 / 1.5);
   };
@@ -226,10 +188,12 @@ export const Explorer = (props: {
     }
   };
 
-  const goHome = (): void => {
-    setDimension('overworld');
-    setCamera(current => ({ ...current, x: view.spawn.x, z: view.spawn.z }));
-  };
+  const goHome = (): void =>
+    change(now => ({
+      ...now,
+      dimension: 'overworld',
+      camera: { ...now.camera, x: view.spawn.x, z: view.spawn.z },
+    }));
 
   return (
     <>
@@ -239,10 +203,17 @@ export const Explorer = (props: {
         tabIndex={0}
         role="application"
         aria-label={t('explore.label')}
+        aria-describedby={keysId}
         onPointerDown={press}
-        onPointerMove={event => setPointer(position(event))}
-        onPointerLeave={() => setPointer(null)}
-        onWheel={event => zoom(event.deltaY < 0 ? 1.25 : 0.8, position(event))}
+        onPointerMove={event => {
+          const at = position(event);
+          change(now => ({ ...now, pointer: at }));
+        }}
+        onPointerLeave={() => change(now => ({ ...now, pointer: null }))}
+        onWheel={event => {
+          const { left, top } = position(event);
+          move(wheeled(event.deltaY, left, top));
+        }}
         onKeyDown={steer}
       >
         <canvas ref={canvas} />
@@ -261,7 +232,7 @@ export const Explorer = (props: {
           </div>
         ))}
       </div>
-      <div className={css.hud}>
+      <div className={css.hud} onKeyDown={steer}>
         <Button tone="primary" icon={X} onClick={onClose}>
           {t('explore.leave')}
         </Button>
@@ -280,7 +251,7 @@ export const Explorer = (props: {
             <Segments
               label={t('explore.dimension')}
               value={dimension}
-              onChange={setDimension}
+              onChange={value => change(now => ({ ...now, dimension: value }))}
               options={view.dimensions.map(value => ({ value, label: t(`dimension.${value}`) }))}
             />
           </div>
@@ -300,6 +271,9 @@ export const Explorer = (props: {
             {t('explore.useAsCover')}
           </Button>
         )}
+        <p id={keysId} className={css.keys}>
+          {t('explore.keys')}
+        </p>
       </div>
     </>
   );

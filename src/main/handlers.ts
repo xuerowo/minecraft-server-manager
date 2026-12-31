@@ -8,7 +8,13 @@ import { locatePlayers } from '@lib/manager/livePlayers';
 import { kindsReachableFrom } from '@lib/manager/Provisioner';
 import { PLAYIT_DOWNLOAD_URL, PLAYIT_TUNNELS_URL } from '@lib/network';
 import { AppError } from '@shared/errors';
-import type { CommandInput, CommandName, CommandOutput, LinkTarget } from '@shared/ipc';
+import {
+  LINK_TARGETS,
+  type CommandInput,
+  type CommandName,
+  type CommandOutput,
+  type LinkTarget,
+} from '@shared/ipc';
 import type { AppSettings, AppStatus } from '@shared/types';
 import type { Translate } from '@shared/i18n';
 import type { Services } from './services';
@@ -117,9 +123,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
         pick({ properties: ['openFile'], filters: [{ name: 'java.exe', extensions: ['exe'] }] }),
     },
     'app.open': {
-      input: z.object({
-        target: z.enum(['playit-download', 'playit-tunnels', 'eula', 'releases', 'log-folder']),
-      }),
+      input: z.object({ target: z.enum(LINK_TARGETS) }),
       run: ({ target }) => done(open(target)),
     },
     'app.open-project': {
@@ -159,7 +163,6 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       input: byId,
       run: async ({ id }) => {
         const server = manager.get(id);
-        await maps.release(server.worldDirectory);
         await manager.remove(id);
         return done(covers.forget(server));
       },
@@ -170,6 +173,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
     'server.restart': { input: byId, run: ({ id }) => done(manager.restart(id)) },
     'server.kill': { input: byId, run: ({ id }) => done(manager.kill(id)) },
     'server.accept-eula': { input: byId, run: ({ id }) => done(manager.acceptEula(id)) },
+    'server.dismiss-exit': { input: byId, run: ({ id }) => done(manager.dismissExit(id)) },
     'server.rename': {
       input: byId.extend({ name: text }),
       run: ({ id, name }) => done(manager.rename(id, name)),
@@ -239,7 +243,6 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       input: byId.extend({ kind, version: newServer.version }),
       run: async input => {
         const server = manager.get(input.id);
-        await maps.release(server.worldDirectory);
         await provisioner.upgrade(input.id, input.kind, input.version);
         void covers.render(server);
         return null;
@@ -258,6 +261,10 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
     'players.ban': {
       input: byId.extend({ name: text, reason: text.nullable() }),
       run: ({ id, name, reason }) => done(players.setBanned(id, name, reason)),
+    },
+    'players.ban-ip': {
+      input: byId.extend({ ip: text, reason: text }),
+      run: ({ id, ip, reason }) => done(players.banIp(id, ip, reason)),
     },
     'players.pardon-ip': {
       input: byId.extend({ ip: text }),
@@ -292,7 +299,6 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       input: byId.extend({ token: text, worldIndex: z.number().int().min(0) }),
       run: async ({ id, token, worldIndex }) => {
         const server = manager.get(id);
-        await maps.release(server.worldDirectory);
         await worlds.replace(id, token, worldIndex);
         await maps.forget(server.worldDirectory);
         void covers.render(server);
@@ -302,8 +308,8 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
     'worlds.remove': {
       input: byId.extend({ name: text }),
       run: async ({ id, name }) => {
-        await maps.forget(join(manager.get(id).directory, name));
-        return done(worlds.remove(id, name));
+        await worlds.remove(id, name);
+        return done(maps.forget(join(manager.get(id).directory, name)));
       },
     },
 
@@ -324,7 +330,6 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       }),
       run: async ({ id, backupId, selection }) => {
         const server = manager.get(id);
-        await maps.release(server.worldDirectory);
         await backups.restore(id, backupId, selection);
         if (selection.world) {
           await maps.forget(server.worldDirectory);

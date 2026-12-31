@@ -1,7 +1,8 @@
+import { rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { LaunchSettings } from '@shared/types';
-import { readTextIfExists, writeFileAtomic } from './files';
+import { isMissing, readTextIfExists, toFileError, writeFileAtomic } from './files';
 
 export const SCRIPT_NAME = 'start.bat';
 
@@ -119,6 +120,23 @@ export const readCommand = async (serverDir: string): Promise<LaunchCommand> => 
 export const writeCommand = async (serverDir: string, command: LaunchCommand): Promise<void> => {
   const path = join(serverDir, SCRIPT_NAME);
   await writeFileAtomic(path, renderScript(command, await readTextIfExists(path)));
+};
+
+export const setScriptAside = async (serverDir: string): Promise<void> => {
+  const path = join(serverDir, SCRIPT_NAME);
+  const aside = join(serverDir, `start-old-${Date.now()}.bat`);
+  await rename(path, aside).catch((error: unknown) => {
+    if (!isMissing(error)) throw toFileError(error, path);
+  });
+};
+
+export const programOption = (command: LaunchCommand, ...names: string[]): string | undefined => {
+  for (const [index, arg] of command.programArgs.entries()) {
+    const [name = '', ...value] = arg.split('=');
+    if (names.includes(name))
+      return value.length > 0 ? value.join('=') : command.programArgs[index + 1];
+  }
+  return undefined;
 };
 
 const MEMORY_FLAG = /^-Xm([sx])(\d+)([kmgt]?)$/i;

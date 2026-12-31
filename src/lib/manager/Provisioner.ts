@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { cp, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createLineParser } from '@lib/console';
 import { diagnose } from '@lib/diagnose';
@@ -10,36 +10,35 @@ import type {
   ImportPreview,
   ImportRequest,
   ServerKind,
+  WorldPreview,
 } from '@shared/types';
+import { otherWorldsIn } from '../backup';
 import { resolveServer } from '../catalog';
-import { directorySize, exists, freeSpace, removeTree, renameWithRetry } from '../files';
+import { identifyJar, type JarIdentity } from '../detect';
+import { exists, removeTree, renameWithRetry } from '../files';
 import { downloadFile } from '../http';
-import {
-  applyLaunchSettings,
-  DEFAULT_COMMAND,
-  readCommand,
-  SCRIPT_NAME,
-  writeCommand,
-} from '../launchScript';
-import { worldFolders } from '../layout';
+import { applyLaunchSettings, DEFAULT_COMMAND, readCommand, writeCommand } from '../launchScript';
+import { classify, META_DIR } from '../layout';
 import { suggestPort } from '../ports';
 import { updateProperties } from '../propertiesFile';
 import { ServerProcess, type ExitInfo } from '../serverProcess';
-import { clearSession } from '../session';
 import { Swap } from '../swap';
 import { compareVersions, isReleaseId, recommendedJava } from '../version';
 import { copyTree, copyWorldInto, inspectWorldSource, type WorldCandidate } from '../worldSource';
+import { readLevel } from '../world/level';
+import { withZip } from '../zip';
 import type { BackupService } from './BackupService';
 import { DIAGNOSIS_LINES, type ManagedServer } from './ManagedServer';
 import { MetaStore } from './meta';
 import { describeSituation } from './situation';
-import { STAGING_PREFIX, type ServerManager } from './ServerManager';
+import type { ServerManager } from './ServerManager';
 import type { TaskContext } from './tasks';
 
 const JAR_NAME = 'server.jar';
 const FIRST_RUN_LIMIT_MS = 10 * 60_000;
 const TRIAL_PORT = 41_000;
-const SPARE_BYTES = 500 * 1024 * 1024;
+const IMPORTED_WORLD = 'world';
+const LEFT_BEHIND = new Set([META_DIR, 'logs', 'crash-reports', 'backups', 'eula.txt']);
 const GAMEMODES = ['survival', 'creative', 'adventure', 'spectator'];
 const DIFFICULTIES = ['peaceful', 'easy', 'normal', 'hard'];
 
@@ -72,6 +71,28 @@ const worldProperties = ({ level }: WorldCandidate): Record<string, string> => (
 
 const plainName = (text: string): string => text.replace(/§./g, '').replace(/\s+/g, ' ').trim();
 
+const describeWorld = ({
+  label,
+  level: { levelName = '', versionName, dataVersion },
+  size,
+  hasDatapacks,
+  hasResourcePack,
+}: WorldCandidate): WorldPreview => {
+  const isGeneric = (text: string): boolean => /^(world\d*)?$/i.test(text);
+  const ownName = plainName(levelName);
+  const worldName = isGeneric(ownName) ? label : ownName;
+  return {
+    label,
+    suggestedName: isGeneric(label) ? worldName : label,
+    worldName,
+    size,
+    hasDatapacks,
+    hasResourcePack,
+    ...(versionName ? { version: versionName } : {}),
+    ...(dataVersion ? { dataVersion } : {}),
+  };
+};
+
 export class Provisioner {
   private readonly imports = new Map<string, PendingImport>();
 
@@ -81,8 +102,11 @@ export class Provisioner {
   ) {}
 
   create(request: CreateRequest): Promise<string> {
-    return this.manager.tasks.run('create', undefined, context =>
-      this.build(request, context, () => Promise.resolve({})),
+    return this.manager.tasks.run(
+      'create',
+      undefined,
+      context => this.build(request, context, () => Promise.resolve({})),
+      request.name.trim(),
     );
   }
 
@@ -91,20 +115,7 @@ export class Provisioner {
     const token = randomUUID();
     this.imports.clear();
     this.imports.set(token, { source, candidates });
-    const [first] = candidates;
-    if (!first) throw new AppError('archive-no-world');
-    const worldName = plainName(first.level.levelName ?? '') || first.label;
-    return {
-      token,
-      suggestedName: /^world\d*$/i.test(first.label) ? worldName : first.label,
-      worldName,
-      size: first.size,
-      hasDatapacks: first.hasDatapacks,
-      hasResourcePack: first.hasResourcePack,
-      candidates: candidates.map(candidate => candidate.label),
-      ...(first.level.versionName ? { version: first.level.versionName } : {}),
-      ...(first.level.dataVersion ? { dataVersion: first.level.dataVersion } : {}),
-    };
+    return { token, worlds: candidates.map(describeWorld) };
   }
 
   pending(token: string, worldIndex: number): { source: string; candidate: WorldCandidate } {
@@ -127,27 +138,33 @@ export class Provisioner {
         server: request.version,
       });
     }
-    return this.manager.tasks.run('import', undefined, context =>
-      this.build(
-        request,
-        context,
-        async directory => {
-          context.stage('extracting');
-          await copyWorldInto(source, candidate, directory, 'world', {
-            signal: context.signal,
-            onProgress: (done, total) => context.progress(done, total),
-          });
-          return worldProperties(candidate);
-        },
-        true,
-      ),
+    return this.manager.tasks.run(
+      'import',
+      undefined,
+      context =>
+        this.build(
+          request,
+          context,
+          async (directory, identity) => {
+            context.stage('extracting');
+            await copyWorldInto(source, candidate, directory, IMPORTED_WORLD, {
+              signal: context.signal,
+              onProgress: (done, total) => context.progress(done, total),
+            });
+            const level = await readLevel(join(directory, IMPORTED_WORLD));
+            this.manager.assertLevelFits(level, request.version, identity.dataVersion);
+            return worldProperties(candidate);
+          },
+          true,
+        ),
+      request.name.trim(),
     );
   }
 
   private async build(
     request: NewServer,
     context: TaskContext,
-    addContent: (directory: string) => Promise<Record<string, string>>,
+    addContent: (directory: string, identity: JarIdentity) => Promise<Record<string, string>>,
     veiled = false,
   ): Promise<string> {
     if (!request.acceptEula) throw new AppError('eula-required');
@@ -157,16 +174,16 @@ export class Provisioner {
     if (await exists(destination)) throw new AppError('name-taken', { name: request.name.trim() });
     await mkdir(root, { recursive: true });
 
-    const staging = join(root, STAGING_PREFIX + randomUUID());
+    const staging = join(root, `.worldstead-new-${randomUUID()}`);
     await mkdir(staging);
     try {
-      const java = await this.prepareProgram(
+      const { java, identity } = await this.prepareProgram(
         request.kind,
         request.version,
         join(staging, JAR_NAME),
         context,
       );
-      const properties = await addContent(staging);
+      const properties = await addContent(staging, identity);
       context.stage('finishing', false);
       await writeFile(join(staging, 'eula.txt'), 'eula=true\r\n');
       await updateProperties(staging, {
@@ -185,7 +202,7 @@ export class Provisioner {
           javaPath: java,
         }),
       );
-      const meta = await MetaStore.load(staging);
+      const meta = await MetaStore.load(staging, this.manager.dependencies.machine);
       await meta.update({ name: request.name.trim(), cover: { veiled } });
       await renameWithRetry(staging, destination);
     } catch (error) {
@@ -213,7 +230,7 @@ export class Provisioner {
     version: string,
     destination: string,
     context: TaskContext,
-  ): Promise<string> {
+  ): Promise<{ java: string; identity: JarIdentity }> {
     context.stage('resolving');
     const download = await resolveServer(kind, version);
     const java = await this.manager.installJava(recommendedJava(download.javaMajor), context);
@@ -223,26 +240,26 @@ export class Provisioner {
       signal: context.signal,
       onProgress: (done, total) => context.progress(done, total),
     });
-    return java;
+    if (!download.verification.hash) await withZip(destination, zip => zip.verify());
+    const identity = await identifyJar(destination);
+    if (identity.kind !== kind) throw new AppError('download-corrupt');
+    return { java, identity };
   }
 
   async upgrade(id: string, kind: CreatableKind, version: string): Promise<void> {
-    const server = this.manager.get(id);
-    this.manager.assertIdle(server);
-    const { facts } = server;
-    if (!kindsReachableFrom(facts.kind).includes(kind)) {
-      throw new AppError('kind-change-refused', { from: facts.kind, to: kind });
-    }
-    if (isReleaseId(facts.version) && compareVersions(version, facts.version) < 0) {
-      throw new AppError('downgrade-refused', { from: facts.version, to: version });
-    }
-    await this.manager.assertWorldFits(server, version);
-    await this.manager.tasks.run('upgrade', id, async context => {
-      const previous = facts.version;
-      await this.backups.write(server, 'before-upgrade', '', context);
-      await this.replaceProgram(server, kind, version, context);
-      await server.refreshFacts();
-      server.record('upgraded', { from: previous, to: server.facts.version });
+    await this.manager.reserve(id, async server => {
+      const { facts } = server;
+      if (!kindsReachableFrom(facts.kind).includes(kind))
+        throw new AppError('kind-change-refused', { from: facts.kind, to: kind });
+      if (isReleaseId(facts.version) && compareVersions(version, facts.version) < 0)
+        throw new AppError('downgrade-refused', { from: facts.version, to: version });
+      await this.manager.assertWorldFits(server, version);
+      await this.manager.tasks.run('upgrade', id, async context => {
+        await this.backups.write(server, 'before-upgrade', '', context);
+        await this.replaceProgram(server, kind, version, context);
+        await server.refreshFacts();
+        server.record('upgraded', { from: facts.version, to: server.facts.version });
+      });
     });
   }
 
@@ -254,19 +271,23 @@ export class Provisioner {
   ): Promise<void> {
     const { directory, facts } = server;
     const swap = new Swap(directory);
-    await swap.prepare();
     try {
-      const java = await this.prepareProgram(kind, version, join(swap.stage, JAR_NAME), context);
-      context.stage('replacing');
-      const worlds: string[] = [];
-      for (const folder of worldFolders(facts.worldName)) {
-        if (await exists(join(directory, folder))) worlds.push(folder);
-      }
-      await this.stageWorlds(directory, swap.stage, worlds, context);
-      for (const file of ['server.properties', SCRIPT_NAME]) {
-        if (await exists(join(directory, file)))
-          await cp(join(directory, file), join(swap.stage, file));
-      }
+      await swap.prepare();
+      const { java, identity } = await this.prepareProgram(
+        kind,
+        version,
+        join(swap.stage, JAR_NAME),
+        context,
+      );
+      await this.manager.assertWorldFits(server, version, identity.dataVersion);
+      context.stage('copying');
+      const otherWorlds = await otherWorldsIn(directory, facts.worldName);
+      const copied = kind === 'paper' ? new Set<string>() : otherWorlds;
+      await copyTree(directory, swap.stage, {
+        signal: context.signal,
+        accept: path => !['skip', 'program'].includes(classify(path, facts.worldName, copied)),
+        onProgress: (done, total) => context.progress(done, total),
+      });
       const command = await readCommand(directory);
       const keepsCustomJava =
         command.java !== 'java' && !this.manager.dependencies.java.owns(command.java);
@@ -275,40 +296,26 @@ export class Provisioner {
         java: keepsCustomJava ? command.java : java,
         target: ['-jar', JAR_NAME],
       });
-      const oldJar = facts.jar && facts.jar !== JAR_NAME ? [facts.jar] : [];
-      await this.manager.dependencies.release?.(server.worldDirectory);
-      await swap.apply(
-        [JAR_NAME, ...oldJar, SCRIPT_NAME, 'server.properties', ...worldFolders(facts.worldName)],
-        () => this.trialRun(server, context),
+      await this.trialRun(server, swap.stage, context);
+      const results = (await readdir(swap.stage)).filter(
+        name => !LEFT_BEHIND.has(name) && !otherWorlds.has(name),
       );
+      const oldJar = facts.jar && facts.jar !== JAR_NAME ? [facts.jar] : [];
+      context.stage('replacing', false);
+      await this.manager.dependencies.release?.(server.worldDirectory);
+      await swap.apply([...results, ...oldJar]);
     } catch (error) {
-      await swap.discard();
+      await swap.discardStage();
       throw error;
     }
   }
 
-  private async stageWorlds(
-    from: string,
-    to: string,
-    folders: string[],
+  private async trialRun(
+    server: ManagedServer,
+    directory: string,
     context: TaskContext,
   ): Promise<void> {
-    const sizes = await Promise.all(folders.map(folder => directorySize(join(from, folder))));
-    const total = sizes.reduce((sum, size) => sum + size, 0);
-    if ((await freeSpace(from)) < total + SPARE_BYTES) throw new AppError('disk-full');
-    let before = 0;
-    for (const [index, folder] of folders.entries()) {
-      await copyTree(join(from, folder), join(to, folder), {
-        signal: context.signal,
-        onProgress: done => context.progress(before + done, total),
-      });
-      before += sizes[index] ?? 0;
-    }
-  }
-
-  private async trialRun(server: ManagedServer, context: TaskContext): Promise<void> {
     context.stage('first-run');
-    const { directory } = server;
     const command = await readCommand(directory);
     const port = await suggestPort(
       new Set(this.manager.all().map(other => other.facts.port)),
@@ -340,7 +347,6 @@ export class Provisioner {
     const exit = await exited;
     clearTimeout(timer);
     context.signal.removeEventListener('abort', abort);
-    await clearSession(directory);
     context.signal.throwIfAborted();
     if (timedOut) throw new AppError('start-timeout');
     if (ready && exit.code === 0) return;

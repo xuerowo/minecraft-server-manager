@@ -20,6 +20,7 @@
   border-radius: 14px;
   background: var(--raised);
   box-shadow: 0 30px 80px rgb(0 0 0 / 0.55);
+  overflow-wrap: anywhere;
   animation: rise 200ms var(--ease);
 }
 

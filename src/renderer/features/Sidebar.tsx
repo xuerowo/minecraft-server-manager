@@ -41,7 +41,7 @@ const ServerItem = ({ server, current }: { server: ServerSummary; current: boole
       <span
         className={classes(
           css.thumb,
-          server.state === 'stopped' && css.asleep,
+          server.state !== 'running' && css.asleep,
           cover.veiled && css.veiled,
         )}
       >

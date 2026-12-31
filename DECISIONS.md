@@ -6,7 +6,7 @@
 - **不提供新建 Spigot、Forge、NeoForge**：Spigot 要在本機編譯，另外兩種要執行安裝器。既有的伺服器可以放進來管理。
 - **不做遠端控制與排程重啟**（用戶拍板）：前者牽涉對外安全，後者對兩三人的伺服器用處不大。
 - **playit.gg 只引導、不捆綁**：它的條款不允許重新散布。
-- **名稱用 Worldstead／據點，Minecraft 只出現在說明文字**：避免第三方產品以 Minecraft 當主要名稱。原本想用的 Outpost 已有同類工具。
+- **名稱用 Worldstead／據點，Minecraft 只出現在說明文字**：[Mojang 使用規範](https://www.minecraft.net/en-us/usage-guidelines)不允許第三方以 Minecraft 當主要名稱，並要求產品上有明顯的非官方聲明，所以程式設定與 README 都有。原本想用的 Outpost 已有同類工具。
 - **備份預設放在伺服器資料夾旁邊**（用戶拍板）：知道同一顆硬碟壞掉會一起遺失，所以保留可改位置。
 - **沒有數位簽章**（用戶拍板）：首次安裝會出現 Windows 警告，在 README 說明。
 

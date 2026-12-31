@@ -1,5 +1,6 @@
 import type { Reachability } from '@shared/types';
 import { createPortMapper } from './port-mapper';
+export type { MappingRecord } from './port-mapper';
 import {
   checkReachability as evaluateReachability,
   createReachabilityProbes,
@@ -20,6 +21,7 @@ export const {
   openPort,
   closePort,
   closeAllPorts,
+  recordOf,
   readMapping,
   getExternalAddress,
   onMappingChange,

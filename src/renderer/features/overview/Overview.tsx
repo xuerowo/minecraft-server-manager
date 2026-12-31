@@ -11,32 +11,24 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { toErrorInfo, type ErrorInfo } from '@shared/errors';
-import type { NetworkStatus, ServerSummary } from '@shared/types';
+import type { ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { formatMemory, useFormat } from '../../lib/format';
 import { useBusy, useCall, useNow, useStamp } from '../../lib/hooks';
-import { useText } from '../../lib/i18n';
+import { useErrorText, useText } from '../../lib/i18n';
 import { attempt, openDialog, say, selectTab, useStore } from '../../lib/store';
 import { Button, Menu, type MenuEntry } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
+import { bestAddress } from '../connect/address';
 import { Chart } from './Chart';
-import { eventText } from './eventText';
-import { FirewallNotice, LastExitNotice, StartProblem, TaskPanel } from './Notices';
+import { eventText, latestFailure } from './eventText';
+import { BackupProblem, FirewallNotice, LastExitNotice, StartProblem, TaskPanel } from './Notices';
 import css from './Overview.module.css';
 
 const LONG_NAME = 12;
 const VISIBLE_EVENTS = 4;
 const SMOOTH_TICK_MS = 50;
 const NO_ITEMS: never[] = [];
-
-export const bestAddress = (status: NetworkStatus | undefined): string | undefined => {
-  if (!status) return undefined;
-  if (status.tunnel.address) return status.tunnel.address;
-  const wanted =
-    status.reachability?.verdict === 'reachable' ? ['public', 'vpn', 'lan'] : ['vpn', 'lan'];
-  const [found] = wanted.flatMap(kind => status.addresses.filter(address => address.kind === kind));
-  return found && `${found.host}:${found.port}`;
-};
 
 export const copyText = async (text: string, message: string): Promise<void> => {
   if (await attempt(navigator.clipboard.writeText(text))) say(message);
@@ -87,7 +79,11 @@ const Panels = ({ server }: { server: ServerSummary }) => {
   const stamp = useStamp(server.id);
   const metrics = useCall('server.metrics', { id: server.id }, server.state);
   const backups = useCall('backups.list', { id: server.id }, stamp);
-  const recent = events.slice(-VISIBLE_EVENTS).reverse();
+  const errorText = useErrorText();
+  const recent = events
+    .slice(-VISIBLE_EVENTS)
+    .reverse()
+    .map(event => ({ ...event, text: eventText(t, errorText, event) }));
   const running = server.state !== 'stopped';
   const newest = backups.data?.[0];
   const memoryLimit = metrics.data?.memoryLimit ?? 0;
@@ -107,7 +103,7 @@ const Panels = ({ server }: { server: ServerSummary }) => {
             {recent.map(event => (
               <li key={`${event.at}${event.kind}`}>
                 <time className="num">{format.moment(event.at)}</time>
-                <span title={eventText(t, event)}>{eventText(t, event)}</span>
+                <span title={event.text}>{event.text}</span>
               </li>
             ))}
           </ul>
@@ -130,6 +126,12 @@ const Panels = ({ server }: { server: ServerSummary }) => {
             show={value => `${value.toFixed(value < 10 ? 1 : 0)}%`}
             waiting={t('metric.waiting')}
           />
+          {metrics.data?.tickSource === 'unavailable' && (
+            <section>
+              <h2>{t('metric.tick')}</h2>
+              <p className={css.dim}>{t('metric.tickUnavailable')}</p>
+            </section>
+          )}
           {metrics.data?.tickSource === 'command' && (
             <Chart
               title={t('metric.tick')}
@@ -146,11 +148,15 @@ const Panels = ({ server }: { server: ServerSummary }) => {
       ) : (
         <section>
           <h2>{t('overview.latestBackup')}</h2>
-          {newest ? (
+          {newest && !backups.error ? (
             <p className={css.fact}>{format.moment(newest.createdAt)}</p>
           ) : (
             <p className={css.dim}>
-              {backups.loading ? t('common.loading') : t('overview.noBackup')}
+              {backups.error
+                ? errorText(backups.error)
+                : backups.loading
+                  ? t('common.loading')
+                  : t('overview.noBackup')}
             </p>
           )}
           <Button tone="glass" onClick={() => selectTab('worlds')}>
@@ -199,6 +205,9 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
   const network = useCall('network.status', { id: server.id }, useStamp(server.id));
   const address = bestAddress(network.data);
   const { id, state, task } = server;
+  const events = useStore(store => store.events[id]) ?? NO_ITEMS;
+  const failedStart = state === 'stopped' ? latestFailure(events, 'start') : undefined;
+  const failedBackup = latestFailure(events, 'backup');
 
   const at = `${state}${task?.kind ?? ''}`;
 
@@ -238,7 +247,7 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
             label: t('overview.force'),
             icon: Skull,
             danger: true,
-            onSelect: () => openDialog({ kind: 'stop-slow', id }),
+            onSelect: () => openDialog({ kind: 'force-stop', id }),
           },
         ] satisfies MenuEntry[])),
   ];
@@ -247,12 +256,15 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
     <main className={css.overview}>
       {problem?.at === at ? (
         <StartProblem server={server} error={problem.error} />
+      ) : failedStart && !task ? (
+        <StartProblem server={server} error={failedStart} />
       ) : (
         !task && <LastExitNotice server={server} />
       )}
+      {failedBackup && !task && <BackupProblem error={failedBackup} />}
       {state === 'running' && network.data?.firewallBlocked && <FirewallNotice />}
       <header>
-        <h1 className={css.title} data-long={server.name.length > LONG_NAME}>
+        <h1 className={css.title} title={server.name} data-long={server.name.length > LONG_NAME}>
           {server.name}
         </h1>
         <StatusLine server={server} />

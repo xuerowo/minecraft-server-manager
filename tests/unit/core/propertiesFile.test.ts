@@ -11,6 +11,15 @@ test('沒有修改時逐字相同', () => {
   );
 });
 
+test('跨行寫的值會接起來，改掉後不留下半截', () => {
+  const split = 'motd=第一段\\\n   第二段\nmax-players=5\n';
+  const file = PropertiesFile.parse(split);
+  expect(file.entries()).toEqual({ motd: '第一段第二段', 'max-players': '5' });
+  expect(file.toString()).toBe(split);
+  file.set('motd', 'hi');
+  expect(file.toString()).toBe('motd=hi\nmax-players=5\n');
+});
+
 test('只改動指定的鍵，長種子與註解保留', () => {
   const file = PropertiesFile.parse(source);
   file.set('generator-settings', '{"a":1}');

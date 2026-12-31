@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { WorldInfo } from '@shared/types';
 import { directorySize, exists } from '../files';
-import { worldFolders } from '../layout';
+import { assertWorldName, worldFolders } from '../layout';
 import { updateProperties } from '../propertiesFile';
 import { Swap } from '../swap';
 import { findDimensions, isWorldDirectory, readLevel } from '../world/level';
@@ -32,7 +32,10 @@ export class WorldService {
     const flags = await Promise.all(
       folders.map(name => isWorldDirectory(join(server.directory, name))),
     );
-    const names = folders.filter((_folder, index) => flags[index]);
+    const { facts } = server;
+    const names = folders.filter(
+      (folder, index) => flags[index] || (facts.hasWorld && folder === facts.worldName),
+    );
     const worlds = await Promise.all(
       names.filter(name => !isCompanion(name, names)).map(name => this.describe(server, name)),
     );
@@ -71,22 +74,23 @@ export class WorldService {
     return path;
   }
 
-  async activate(id: string, name: string): Promise<void> {
-    const server = this.manager.get(id);
-    this.manager.assertIdle(server);
-    await this.require(server, name);
-    await updateProperties(server.directory, { 'level-name': name });
-    await server.refreshFacts();
+  activate(id: string, name: string): Promise<void> {
+    return this.manager.reserve(id, async server => {
+      await this.require(server, name);
+      assertWorldName(name);
+      await updateProperties(server.directory, { 'level-name': name });
+      await server.refreshFacts();
+    });
   }
 
-  async startFresh(id: string, name: string, seed: string): Promise<void> {
-    const server = this.manager.get(id);
-    this.manager.assertIdle(server);
+  startFresh(id: string, name: string, seed: string): Promise<void> {
     const folder = this.newFolderName(name);
-    if (await exists(join(server.directory, folder)))
-      throw new AppError('name-taken', { name: folder });
-    await updateProperties(server.directory, { 'level-name': folder, 'level-seed': seed });
-    await server.refreshFacts();
+    return this.manager.reserve(id, async server => {
+      if (await exists(join(server.directory, folder)))
+        throw new AppError('name-taken', { name: folder });
+      await updateProperties(server.directory, { 'level-name': folder, 'level-seed': seed });
+      await server.refreshFacts();
+    });
   }
 
   private newFolderName(name: string): string {
@@ -97,46 +101,49 @@ export class WorldService {
     ) {
       throw new AppError('name-invalid', { name: trimmed });
     }
+    assertWorldName(trimmed);
     return trimmed;
   }
 
   async replace(id: string, token: string, worldIndex: number): Promise<void> {
-    const server = this.manager.get(id);
-    this.manager.assertIdle(server);
     const { source, candidate } = this.provisioner.pending(token, worldIndex);
-    this.manager.assertLevelFits(candidate.level, server.facts.version, server.facts.dataVersion);
-    const { worldName } = server.facts;
-    await this.manager.tasks.run('import', id, async context => {
-      if (server.facts.hasWorld) await this.backups.write(server, 'before-replace', '', context);
-      const swap = new Swap(server.directory);
-      await swap.prepare();
-      try {
-        context.stage('extracting');
-        await copyWorldInto(source, candidate, swap.stage, worldName, {
-          signal: context.signal,
-          onProgress: (done, total) => context.progress(done, total),
-        });
-        context.stage('replacing', false);
-        await this.manager.dependencies.release?.(server.worldDirectory);
-        await swap.apply(worldFolders(worldName));
-      } catch (error) {
-        await swap.discard();
-        throw error;
-      }
-      await server.meta.update({ cover: { veiled: true } });
-      await server.refreshFacts();
+    await this.manager.reserve(id, async server => {
+      const { worldName, version, dataVersion } = server.facts;
+      this.manager.assertLevelFits(candidate.level, version, dataVersion);
+      await this.manager.tasks.run('import', id, async context => {
+        await this.backups.write(server, 'before-replace', '', context);
+        const swap = new Swap(server.directory);
+        try {
+          await swap.prepare();
+          context.stage('extracting');
+          await copyWorldInto(source, candidate, swap.stage, worldName, {
+            signal: context.signal,
+            onProgress: (done, total) => context.progress(done, total),
+          });
+          const level = await readLevel(join(swap.stage, worldName));
+          this.manager.assertLevelFits(level, version, dataVersion);
+          context.stage('replacing', false);
+          await this.manager.dependencies.release?.(server.worldDirectory);
+          await swap.apply(worldFolders(worldName));
+        } catch (error) {
+          await swap.discardStage();
+          throw error;
+        }
+        await server.meta.update({ cover: { veiled: true } });
+        await server.refreshFacts();
+      });
     });
   }
 
-  async remove(id: string, name: string): Promise<void> {
-    const server = this.manager.get(id);
-    this.manager.assertIdle(server);
-    await this.require(server, name);
-    if (name === server.facts.worldName) throw new AppError('world-in-use', { name });
-    await this.manager.dependencies.release?.(join(server.directory, name));
-    for (const folder of worldFolders(name)) {
-      const path = join(server.directory, folder);
-      if (await exists(path)) await this.trash(path);
-    }
+  remove(id: string, name: string): Promise<void> {
+    return this.manager.reserve(id, async server => {
+      await this.require(server, name);
+      if (name === server.facts.worldName) throw new AppError('world-in-use', { name });
+      await this.manager.dependencies.release?.(join(server.directory, name));
+      for (const folder of worldFolders(name)) {
+        const path = join(server.directory, folder);
+        if (await exists(path)) await this.trash(path);
+      }
+    });
   }
 }

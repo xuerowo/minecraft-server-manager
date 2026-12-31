@@ -37,6 +37,11 @@ const POLICY = [
   "frame-ancestors 'none'",
 ].join('; ');
 
+const BLANK_TILE = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+  'base64',
+);
+
 const missing = (): Response => new Response(null, { status: 404 });
 
 const serveFile = async (path: string, headers: Record<string, string>): Promise<Response> => {
@@ -81,7 +86,11 @@ export const serveAssets = (rendererDirectory: string, sources: AssetSources): v
           if (!parsed.success) return missing();
           const [id, dimension, zoom, x, z] = parsed.data;
           const file = await sources.tile({ id, dimension, zoom, x, z }, request.signal);
-          return file ? await serveFile(file, immutable) : new Response(null, { status: 204 });
+          return file
+            ? await serveFile(file, immutable)
+            : new Response(BLANK_TILE, {
+                headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
+              });
         }
         default:
           return missing();

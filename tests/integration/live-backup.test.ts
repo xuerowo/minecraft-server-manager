@@ -17,7 +17,7 @@ const running = (server: { state: string }) =>
 const code = (error: unknown): string => (error instanceof AppError ? error.code : String(error));
 
 test('建立、啟動、執行中備份、還原，全程用真的伺服器', async () => {
-  const { manager, backups, create, servers } = await openWorkspace(guard);
+  const { manager, backups, create, servers, stop } = await openWorkspace(guard);
   const id = await create('備份測試', '1.21.8', 25721);
   const server = manager.get(id);
   expect(server.facts).toMatchObject({
@@ -38,12 +38,13 @@ test('建立、啟動、執行中備份、還原，全程用真的伺服器', as
     .poll(async () => (await server.history()).map(line => line.text).join('\n'))
     .toMatch(/saving is now disabled[\s\S]*Saved the game[\s\S]*saving is now enabled/);
   server.runCommand('scoreboard objectives add after dummy');
-  await manager.stop(id);
+  await stop(id);
   expect(server.meta.data.lastExit?.outcome).toBe('clean');
 
   const scoreboard = join(server.worldDirectory, 'data/scoreboard.dat');
   const before = await readFile(scoreboard);
-  const [backup] = await backups.list(id);
+  const [afterStop, backup] = await backups.list(id);
+  expect(afterStop).toMatchObject({ reason: 'after-stop', expires: true });
   expect(backup).toMatchObject({
     id: path,
     reason: 'manual',
@@ -60,7 +61,11 @@ test('建立、啟動、執行中備份、還原，全程用真的伺服器', as
   });
   expect(await exists(join(server.worldDirectory, '後來多的檔案.txt'))).toBe(false);
   expect(await readFile(scoreboard)).not.toEqual(before);
-  expect((await backups.list(id)).map(info => info.reason)).toEqual(['before-restore', 'manual']);
+  expect((await backups.list(id)).map(info => info.reason)).toEqual([
+    'before-restore',
+    'after-stop',
+    'manual',
+  ]);
 
   await manager.start(id);
   await running(server);
@@ -68,5 +73,5 @@ test('建立、啟動、執行中備份、還原，全程用真的伺服器', as
   await expect
     .poll(async () => (await server.history()).map(line => line.text).join('\n'))
     .toMatch(/1 objective.*before/);
-  await manager.stop(id);
+  await stop(id);
 }, 240_000);

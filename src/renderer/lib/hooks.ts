@@ -3,7 +3,7 @@ import { toErrorInfo, type ErrorInfo } from '@shared/errors';
 import type { CommandInput, CommandName, CommandOutput } from '@shared/ipc';
 import type { ServerSummary } from '@shared/types';
 import { call } from './api';
-import { useStore } from './store';
+import { keepDraft, useStore } from './store';
 
 export const useSelected = (): ServerSummary | undefined =>
   useStore(state => (state.selected ? state.servers[state.selected] : undefined));
@@ -64,6 +64,15 @@ export const useCall = <Name extends CommandName>(
   }, []);
 
   return { data: state.data, error: state.error, loading: state.loading, reload, replace };
+};
+
+export const useDraft = <T>(
+  id: string,
+  part: string,
+): [T | undefined, (draft: T | undefined) => void] => {
+  const draft = useStore(state => state.drafts[id]?.[part]) as T | undefined;
+  const keep = useCallback((next: T | undefined) => keepDraft(id, part, next), [id, part]);
+  return [draft, keep];
 };
 
 export const useNow = (interval: number): number => {

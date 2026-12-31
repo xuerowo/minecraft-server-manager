@@ -1,12 +1,12 @@
 import { appendFile, mkdir, rename, stat } from 'node:fs/promises';
 import { freemem, totalmem } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron';
 import { AppError, toErrorInfo } from '@shared/errors';
 import { createTranslator, type Translate } from '@shared/i18n';
 import { CALL_CHANNEL, type CommandName, type Result } from '@shared/ipc';
 import type { AppSettings, AppStatus } from '@shared/types';
-import { isDirectory } from '@lib/files';
+import { isDirectory, isWithin } from '@lib/files';
 import { createHandlers } from './handlers';
 import { createNotifier } from './notifications';
 import { declareScheme, serveAssets } from './protocol';
@@ -89,7 +89,7 @@ class Application {
     });
     this.window = createMainWindow(icon, process.argv.includes(HIDDEN_FLAG));
     this.tray = new TrayIcon(icon, {
-      open: () => this.window.reveal(),
+      open: id => this.show(id),
       quit: () => void this.quit(),
     });
     this.registerCommands();
@@ -101,13 +101,15 @@ class Application {
     void network.releaseLeftovers();
     void manager.startMarked();
     this.updates.schedule();
-    for (const server of manager.all()) {
-      await covers.refresh(server).catch((error: unknown) => report('cover', error));
-    }
   }
 
   reveal(): void {
     this.window.reveal();
+  }
+
+  private show(id?: string): void {
+    this.window.reveal();
+    if (id !== undefined) this.window.send('app.select', { id });
   }
 
   private registerCommands(): void {
@@ -149,7 +151,7 @@ class Application {
       settings: () => this.settings,
       translate: this.translate,
       isVisible: () => window.browser.isVisible() && !window.browser.isMinimized(),
-      open: () => window.reveal(),
+      open: id => this.show(id),
     });
     manager.on('changed', summary => {
       window.send('server.changed', summary);
@@ -159,20 +161,25 @@ class Application {
       window.send('server.removed', { id });
       this.renderTray();
     });
+    let drawing = Promise.resolve();
+    manager.on('scanned', server => {
+      drawing = drawing
+        .then(() => covers.refresh(server))
+        .catch((error: unknown) => report('cover', error));
+    });
     manager.on('lines', (id, lines) => window.send('server.lines', { id, lines }));
     manager.on('metric', (id, sample) => window.send('server.metric', { id, sample }));
+    manager.on('fault', (context, error) => report(context, error));
     manager.on('stop-slow', id => {
       window.reveal();
       window.send('server.stop-slow', { id });
     });
     manager.on('event', (id, event) => {
       window.send('server.event', { id, event });
-      if (event.kind === 'join') {
-        notify(manager.summary(manager.get(id)), {
-          kind: 'join',
-          player: String(event.params.player ?? ''),
-        });
-      }
+      const server = manager.summary(manager.get(id));
+      if (event.kind === 'join')
+        notify(server, { kind: 'join', player: String(event.params.player ?? '') });
+      if (event.kind === 'start-failed') notify(server, { kind: 'startFailed' });
     });
     manager.on('exit', (server, exit) => {
       if (exit.outcome === 'crashed') notify(manager.summary(server), { kind: 'crash' });
@@ -198,12 +205,12 @@ class Application {
       if (this.finished) return;
       event.preventDefault();
       if (this.quitting) return;
-      if (!this.services.manager.anyActive()) void this.quit();
+      if (!this.services.manager.isBusy()) void this.quit();
       else if (this.settings.closeHintShown) browser.hide();
       else this.window.send('app.close-hint', null);
     });
     browser.on('query-session-end', event => {
-      if (this.finished || !this.services.manager.anyActive()) return;
+      if (this.finished || !this.services.manager.isBusy()) return;
       event.preventDefault();
       void this.quit();
     });
@@ -216,6 +223,12 @@ class Application {
 
   private async applySettings(change: Partial<AppSettings>): Promise<void> {
     const { manager, backups, settings } = this.services;
+    const { serversPath, backupsPath } = { ...this.settings, ...change };
+    if ((change.serversPath ?? change.backupsPath) && isWithin(serversPath, backupsPath))
+      throw new AppError('backups-inside-servers');
+    const program = dirname(app.getPath('exe'));
+    if ([change.serversPath, change.backupsPath].some(path => path && isWithin(program, path)))
+      throw new AppError('inside-program');
     if (change.serversPath && change.serversPath !== this.settings.serversPath) {
       if (!(await isDirectory(change.serversPath))) {
         throw new AppError('directory-unavailable', { path: change.serversPath });
@@ -228,7 +241,7 @@ class Application {
       if (!(await isDirectory(change.backupsPath))) {
         throw new AppError('directory-unavailable', { path: change.backupsPath });
       }
-      backups.store.relocate(change.backupsPath);
+      backups.relocate(change.backupsPath);
     }
     if (change.launchAtLogin !== undefined) {
       app.setLoginItemSettings({ openAtLogin: change.launchAtLogin, args: [HIDDEN_FLAG] });
@@ -242,8 +255,7 @@ class Application {
     if (this.quitting) return;
     this.quitting = true;
     const { manager, backups, network, maps } = this.services;
-    if (manager.anyActive() || manager.tasks.list().length > 0)
-      this.window.send('app.quitting', null);
+    if (manager.isBusy()) this.window.send('app.quitting', null);
     try {
       await manager.tasks.cancelAll();
       await manager.stopAll();

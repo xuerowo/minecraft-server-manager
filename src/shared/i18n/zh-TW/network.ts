@@ -1,5 +1,6 @@
 export const network = {
   address: {
+    failed: '上次測試連不到這個位址，先不要傳給朋友。',
     lan: '跟你用同一個 Wi-Fi 或同一台路由器的人，用這個位址。',
     vpn: '跟你在同一個 {name} 網路裡的朋友，用這個位址。',
     public: '在其他地方的朋友，用這個位址。',

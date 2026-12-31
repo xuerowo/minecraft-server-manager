@@ -55,16 +55,25 @@ const chooseDecoder = (names: Buffer[]): ((bytes: Buffer) => string) => {
   return shared ? bytes => shared.decode(bytes) : decodeName;
 };
 
+const NAME_LIMIT = 1024;
+const SEGMENT_LIMIT = 255;
+const DEVICE = /^(con|prn|aux|nul|conin\$|conout\$|com[1-9¹²³]|lpt[1-9¹²³]) *(\.|$)/i;
+
+const segmentsOf = (name: string): string[] => name.split(/[/\\]/);
+
+const refuse = (name: string): never => {
+  throw new AppError('archive-unsafe', { file: name.slice(0, 120) });
+};
+
+export const assertContained = (name: string): void => {
+  if (/^[/\\]|[:\0]/.test(name) || segmentsOf(name).some(segment => /[. ]$/.test(segment)))
+    refuse(name);
+};
+
 export const assertSafeName = (name: string): void => {
-  const segments = name.split('/');
-  if (
-    name.startsWith('/') ||
-    /^[a-z]:/i.test(name) ||
-    name.includes('\0') ||
-    segments.includes('..')
-  ) {
-    throw new AppError('archive-unsafe', { file: name.slice(0, 120) });
-  }
+  assertContained(name);
+  if (name.length > NAME_LIMIT || segmentsOf(name).some(segment => DEVICE.test(segment)))
+    refuse(name);
 };
 
 const checksum = (): { stream: Transform; result: () => { crc: number; size: number } } => {
@@ -88,13 +97,16 @@ export class ZipReader {
     readonly entries: ZipEntry[],
   ) {}
 
-  static async open(path: string): Promise<ZipReader> {
+  static async open(path: string, maxEntries = Infinity): Promise<ZipReader> {
+    let opened: yauzl.ZipFile | undefined;
     try {
       const file = await yauzl.openPromise(path, {
         lazyEntries: true,
         autoClose: false,
         decodeStrings: false,
       });
+      opened = file;
+      if (file.entryCount > maxEntries) throw new AppError('archive-too-large');
       const raw: yauzl.Entry[] = [];
       await new Promise<void>((done, fail) => {
         file.on('entry', (entry: yauzl.Entry) => {
@@ -107,11 +119,15 @@ export class ZipReader {
       });
       const decode = chooseDecoder(raw.map(entry => entry.fileName as unknown as Buffer));
       const entries = raw.map(entry => {
-        const name = decode(entry.fileName as unknown as Buffer).replace(/\\/g, '/');
+        const name = decode(entry.fileName as unknown as Buffer)
+          .replace(/\\/g, '/')
+          .replace(/^(\.\/)+/, '');
         return { name, size: entry.uncompressedSize, directory: name.endsWith('/'), raw: entry };
       });
       return new ZipReader(file, entries);
     } catch (error) {
+      opened?.close();
+      if (error instanceof AppError) throw error;
       if ((error as NodeJS.ErrnoException).code === 'ENOENT')
         throw new AppError('backup-not-found');
       if (['EBUSY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? ''))
@@ -138,7 +154,7 @@ export class ZipReader {
   async read(name: string, limit = 64 * 1024 * 1024): Promise<Buffer | null> {
     const entry = this.entries.find(candidate => candidate.name === name && !candidate.directory);
     if (!entry) return null;
-    if (entry.size > limit) throw new AppError('archive-unsafe', { file: name });
+    if (entry.size > limit) throw new AppError('archive-too-large');
     const chunks: Buffer[] = [];
     const collect = new Transform({
       transform(chunk: Buffer, _encoding, done) {
@@ -168,10 +184,15 @@ export class ZipReader {
   ): Promise<number> {
     const root = resolve(destination);
     const jobs = this.entries.flatMap(entry => {
-      assertSafeName(entry.name);
+      assertContained(entry.name);
       const target = select(entry.name);
       if (target === null || target === '') return [];
-      assertSafeName(target);
+      assertContained(target);
+      if (
+        /[<>"|?*\p{Cc}]/u.test(target) ||
+        segmentsOf(target).some(segment => segment.length > SEGMENT_LIMIT)
+      )
+        refuse(entry.name);
       const absolute = resolve(join(root, target));
       if (!absolute.startsWith(root + sep))
         throw new AppError('archive-unsafe', { file: entry.name });
@@ -181,15 +202,14 @@ export class ZipReader {
     let done = 0;
     let files = 0;
     for (const { entry, absolute } of jobs) {
-      if (entry.directory) {
-        await mkdir(absolute, { recursive: true });
-        continue;
-      }
-      await mkdir(dirname(absolute), { recursive: true });
       try {
+        await mkdir(entry.directory ? absolute : dirname(absolute), { recursive: true });
+        if (entry.directory) continue;
         await this.pipe(entry, createWriteStream(absolute, { flags: 'wx' }), signal);
       } catch (error) {
         if (signal?.aborted) throw new AppError('cancelled');
+        if (['EEXIST', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+          refuse(entry.name);
         throw toFileError(error, absolute);
       }
       files++;
@@ -203,8 +223,12 @@ export class ZipReader {
   }
 }
 
-export const withZip = async <T>(path: string, use: (zip: ZipReader) => Promise<T>): Promise<T> => {
-  const zip = await ZipReader.open(path);
+export const withZip = async <T>(
+  path: string,
+  use: (zip: ZipReader) => Promise<T>,
+  maxEntries?: number,
+): Promise<T> => {
+  const zip = await ZipReader.open(path, maxEntries);
   try {
     return await use(zip);
   } finally {

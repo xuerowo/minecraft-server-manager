@@ -10,13 +10,19 @@ export interface TaskContext {
   stage(stage: TaskStage, cancellable?: boolean): void;
   progress(done: number, total?: number, isBytes?: boolean): void;
   attach(serverId: string): void;
+  yieldToStop(): void;
+}
+
+interface Entry {
+  progress: TaskProgress;
+  controller: AbortController;
+  yields: boolean;
+  abandoned: boolean;
+  finished: Promise<void>;
 }
 
 export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
-  private readonly active = new Map<
-    string,
-    { progress: TaskProgress; controller: AbortController }
-  >();
+  private readonly active = new Map<string, Entry>();
 
   list(): TaskProgress[] {
     return [...this.active.values()].map(task => task.progress);
@@ -36,20 +42,37 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
   }
 
   async cancelAll(): Promise<void> {
-    for (const task of this.active.values()) task.controller.abort();
-    while (this.active.size > 0) await new Promise(resolve => setTimeout(resolve, 50));
+    const tasks = [...this.active.values()];
+    for (const task of tasks) {
+      if (task.progress.cancellable) task.controller.abort();
+      else task.abandoned = true;
+    }
+    await Promise.all(tasks.map(task => task.finished));
+  }
+
+  async giveWay(serverId: string): Promise<void> {
+    const task = [...this.active.values()].find(entry => entry.progress.serverId === serverId);
+    if (!task) return;
+    if (!task.yields) throw new AppError('server-busy');
+    task.controller.abort();
+    await task.finished;
   }
 
   async run<T>(
     kind: TaskKind,
     serverId: string | undefined,
     work: (context: TaskContext) => Promise<T>,
+    name?: string,
   ): Promise<T> {
     if (serverId && this.forServer(serverId)) throw new AppError('server-busy');
     const id = randomUUID();
     const controller = new AbortController();
-    const entry = {
+    let finish = (): void => undefined;
+    const entry: Entry = {
       controller,
+      yields: false,
+      abandoned: false,
+      finished: new Promise(resolve => (finish = resolve)),
       progress: {
         id,
         kind,
@@ -57,7 +80,8 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
         cancellable: true,
         state: 'active',
         ...(serverId ? { serverId } : {}),
-      } as TaskProgress,
+        ...(name ? { name } : {}),
+      },
     };
     this.active.set(id, entry);
 
@@ -72,6 +96,7 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
     const context: TaskContext = {
       signal: controller.signal,
       stage: (stage, cancellable = true) => {
+        if (cancellable && entry.abandoned) controller.abort();
         controller.signal.throwIfAborted();
         const { fraction, bytes, ...rest } = entry.progress;
         entry.progress = rest;
@@ -87,6 +112,7 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
         );
       },
       attach: id => publish({ serverId: id }, true),
+      yieldToStop: () => (entry.yields = true),
     };
 
     publish({}, true);
@@ -108,6 +134,8 @@ export class TaskRunner extends EventEmitter<{ change: [TaskProgress] }> {
         true,
       );
       throw failure;
+    } finally {
+      finish();
     }
   }
 }

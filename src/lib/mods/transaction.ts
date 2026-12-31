@@ -1,17 +1,29 @@
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { z } from 'zod';
 import { AppError } from '@shared/errors';
 import { modsFolder, type ModsContext } from './context';
+import { hashFile } from './jar';
 
 const STAGING = '.worldstead-mods';
 const LOCKED_CODES = ['EBUSY', 'EPERM', 'EACCES'];
 const RENAME_ATTEMPTS = 6;
 
+const jarName = z
+  .string()
+  .max(255)
+  .regex(/^[^<>:"/\\|?*\p{Cc}]+\.jar(\.disabled)?$/iu);
+
 const journalSchema = z.object({
-  added: z.array(z.object({ staged: z.string(), file: z.string() })),
-  replaced: z.array(z.string()),
+  added: z.array(
+    z.object({
+      staged: z.string().regex(/^\d+\.jar$/),
+      file: jarName,
+      sha512: z.string().regex(/^[0-9a-f]{128}$/),
+    }),
+  ),
+  replaced: z.array(jarName),
 });
 
 export type Changes = z.infer<typeof journalSchema>;
@@ -68,33 +80,44 @@ const stagingPaths = (context: ModsContext) => {
   };
 };
 
-const rollBack = async (context: ModsContext, changes: Changes): Promise<void> => {
+const rollBack = async (context: ModsContext, changes: Changes): Promise<boolean> => {
   const paths = stagingPaths(context);
-  for (const { staged, file } of changes.added) {
+  let complete = true;
+  for (const { staged, file, sha512 } of changes.added) {
     const moved = !(await exists(paths.incoming(staged))) && (await exists(paths.live(file)));
-    if (moved) await renameFile(paths.live(file), paths.incoming(staged));
+    if (moved && (await hashFile(paths.live(file))) === sha512)
+      await renameFile(paths.live(file), paths.incoming(staged));
   }
   for (const file of changes.replaced) {
-    if (await exists(paths.outgoing(file)))
-      await renameFile(paths.outgoing(file), paths.live(file));
+    if (!(await exists(paths.outgoing(file)))) continue;
+    if (await exists(paths.live(file))) complete = false;
+    else await renameFile(paths.outgoing(file), paths.live(file));
   }
-  await rm(paths.journal);
+  return complete;
 };
 
-const readJournal = async (path: string): Promise<Changes | undefined> => {
-  if (!(await exists(path))) return undefined;
-  return journalSchema.parse(JSON.parse(await readFile(path, 'utf8')));
+const parseJournal = (text: string): Changes | null => {
+  try {
+    return journalSchema.parse(JSON.parse(text));
+  } catch {
+    return null;
+  }
 };
+
+const isLink = async (path: string): Promise<boolean> =>
+  (await exists(path)) && (await lstat(path)).isSymbolicLink();
 
 const discardStaging = (context: ModsContext): Promise<void> =>
   rm(stagingPaths(context).root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 
 const restoreLeftovers = async (context: ModsContext): Promise<void> => {
-  const { root, journal } = stagingPaths(context);
+  const { root, journal, incoming, outgoing } = stagingPaths(context);
   if (!(await exists(root))) return;
-  const changes = await readJournal(journal);
-  if (changes) await rollBack(context, changes);
-  await discardStaging(context);
+  if (!(await exists(journal))) return discardStaging(context);
+  const links = await Promise.all([root, incoming(''), outgoing('')].map(isLink));
+  const changes = links.includes(true) ? null : parseJournal(await readFile(journal, 'utf8'));
+  if (changes && (await rollBack(context, changes))) await discardStaging(context);
+  else await renameFile(root, `${root}-${Date.now()}`);
 };
 
 export const recoverInterrupted = (context: ModsContext): Promise<void> => {
@@ -104,6 +127,14 @@ export const recoverInterrupted = (context: ModsContext): Promise<void> => {
     recoveries.get(key) ?? restoreLeftovers(context).finally(() => recoveries.delete(key));
   recoveries.set(key, running);
   return running;
+};
+
+export const recoverQuietly = async (context: ModsContext): Promise<void> => {
+  try {
+    await recoverInterrupted(context);
+  } catch (error) {
+    console.error('mods recovery postponed', error);
+  }
 };
 
 export const exclusively = async <T>(context: ModsContext, work: () => Promise<T>): Promise<T> => {
@@ -133,9 +164,11 @@ const commit = async (context: ModsContext, changes: Changes): Promise<void> => 
       await renameFile(paths.incoming(staged), paths.live(file));
     }
   } catch (error) {
-    await rollBack(context, changes).catch((cause: unknown) => {
+    const restored = await rollBack(context, changes).catch((cause: unknown) => {
       throw new AppError('mod-restore-pending', {}, { cause });
     });
+    if (!restored) throw new AppError('mod-restore-pending', {}, { cause: error });
+    await rm(paths.journal);
     throw error;
   }
   await rm(paths.journal);

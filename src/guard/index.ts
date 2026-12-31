@@ -1,9 +1,8 @@
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { GuardCommand, GuardConfig, GuardMessage, SessionRecord } from './protocol';
 
-const ORPHAN_STOP_LIMIT_MS = 5 * 60_000;
 const RENAME_ATTEMPTS = 40;
 const RENAME_PAUSE_MS = 25;
 
@@ -21,8 +20,13 @@ const session: SessionRecord = {
 
 const saveSession = (): void => {
   const temporary = `${config.sessionFile}.tmp`;
-  mkdirSync(dirname(config.sessionFile), { recursive: true });
-  writeFileSync(temporary, JSON.stringify(session));
+  try {
+    mkdirSync(dirname(config.sessionFile), { recursive: true });
+    writeFileSync(temporary, JSON.stringify(session));
+  } catch {
+    rmSync(temporary, { force: true });
+    return;
+  }
   for (let attempt = 0; attempt < RENAME_ATTEMPTS; attempt++) {
     try {
       renameSync(temporary, config.sessionFile);
@@ -93,9 +97,8 @@ process.on('message', (command: GuardCommand) => {
 process.once('disconnect', () => {
   if (server.exitCode !== null || session.endedAt !== null) return;
   session.managerLost = true;
-  saveSession();
   server.stdin.write('save-on\nstop\n');
-  setTimeout(kill, ORPHAN_STOP_LIMIT_MS).unref();
+  saveSession();
 });
 
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGBREAK'] as const)
