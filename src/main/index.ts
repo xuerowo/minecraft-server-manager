@@ -29,6 +29,7 @@ if (!app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', join(process.env.LOCALAPPDATA ?? app.getPath('appData'), 'Worldstead'));
 }
 
+const EXIT_GRACE_MS = 5_000;
 const logFolder = join(app.getPath('userData'), 'logs');
 const icon = join(import.meta.dirname, '../../resources/icon.ico');
 
@@ -266,6 +267,7 @@ class Application {
     maps.dispose();
     this.finished = true;
     this.tray.destroy();
+    setTimeout(() => process.kill(process.pid), EXIT_GRACE_MS);
     if (installUpdate) this.updates.install();
     else app.quit();
   }

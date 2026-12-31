@@ -121,6 +121,15 @@ test('關閉視窗後伺服器繼續跑，結束程式時會先存檔', async ({
   expect(log).toMatch(/Stopping server[\s\S]*Saving worlds/);
 });
 
+test('系統沒有照要求結束時，程式會自己關掉，之後能再打開', async ({ launch }) => {
+  const { app, page } = await launch();
+  await app.evaluate(({ app: electron }) => void (electron.quit = () => undefined));
+  const closed = app.waitForEvent('close', { timeout: 20_000 });
+  await ask(page, 'app.quit', null).catch(() => undefined);
+  await closed;
+  await quit(await launch());
+});
+
 test('切換語言會立刻套用，重開後仍保留', async ({ launch }) => {
   let opened = await launch();
   await opened.page.getByRole('button', { name: '程式設定' }).click();
