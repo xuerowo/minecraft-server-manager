@@ -1,16 +1,5 @@
 .row {
-  grid-template-columns: 30px minmax(130px, 1fr) auto auto 34px;
-}
-
-.face {
-  display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 6px;
-  color: var(--ground);
-  background: var(--tint);
-  font-weight: 700;
+  grid-template-columns: 32px minmax(130px, 1fr) auto auto 34px;
 }
 
 .toggle {

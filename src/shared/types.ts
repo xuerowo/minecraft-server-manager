@@ -411,6 +411,7 @@ export interface MapView {
 }
 
 export interface MapPlayer {
+  uuid: string;
   name: string;
   x: number;
   z: number;

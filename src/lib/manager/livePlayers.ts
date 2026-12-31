@@ -3,6 +3,7 @@ import { readPlayerLists } from '../playerLists';
 import { atLeast } from '../version';
 import { readPlayerPositions } from '../world/players';
 import type { ManagedServer } from './ManagedServer';
+import { findPlayer } from './playerRecords';
 
 const DIMENSIONS: Record<string, Dimension> = {
   'minecraft:overworld': 'overworld',
@@ -22,7 +23,10 @@ const readData = async (
   return line ? pattern.exec(line)?.[1] : undefined;
 };
 
-const locate = async (server: ManagedServer, name: string): Promise<MapPlayer | null> => {
+const locate = async (
+  server: ManagedServer,
+  name: string,
+): Promise<Omit<MapPlayer, 'uuid'> | null> => {
   const position = await readData(server, name, 'Pos');
   const dimension = await readData(server, name, 'Dimension');
   const [x, , z] = (position?.match(/-?\d+(?:\.\d+)?(?:E-?\d+)?/g) ?? []).map(Number);
@@ -37,7 +41,7 @@ const locate = async (server: ManagedServer, name: string): Promise<MapPlayer | 
 };
 
 export const locatePlayers = async (server: ManagedServer): Promise<MapPlayer[]> => {
-  const live: MapPlayer[] = [];
+  const live: Omit<MapPlayer, 'uuid'>[] = [];
   if (server.state === 'running' && atLeast(server.facts.version || '0.0', '1.16')) {
     for (const name of server.players.keys()) {
       const found = await locate(server, name);
@@ -52,7 +56,11 @@ export const locatePlayers = async (server: ManagedServer): Promise<MapPlayer[]>
   const known = new Set(live.map(player => player.name));
   const offline = saved.flatMap(({ uuid, x, z, dimension }) => {
     const name = names.get(uuid.toLowerCase());
-    return name && !known.has(name) ? [{ name, x, z, dimension, live: false }] : [];
+    return name && !known.has(name) ? [{ uuid, name, x, z, dimension, live: false }] : [];
   });
-  return [...live, ...offline];
+  const uuidOf = (name: string): string =>
+    server.players.get(name)?.uuid ??
+    findPlayer(lists?.players ?? [], name, server.facts.onlineMode)?.player.uuid ??
+    '';
+  return [...live.map(player => ({ ...player, uuid: uuidOf(player.name) })), ...offline];
 };

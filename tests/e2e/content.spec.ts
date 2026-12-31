@@ -1,4 +1,4 @@
-import { readdir } from 'node:fs/promises';
+import { mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { addServer, ask, expect, openTab, test } from './launch';
 
@@ -76,4 +76,32 @@ test('玩家頁：封鎖 IP 並解除，內容真的寫進伺服器', async ({ l
   expect((await ask(page, 'players.list', { id })).ipBans).toMatchObject([{ ip: '203.0.113.7' }]);
   await page.getByRole('button', { name: '解除封鎖' }).click();
   await expect(page.getByText('沒有封鎖任何人')).toBeVisible();
+});
+
+test('玩家頁：有頭像就顯示，沒有的維持字母', async ({ workspace, launch }) => {
+  const known = '069a79f4-44e9-4726-a5be-fca90e38aaf5';
+  const unknown = 'f498513c-e8c8-3773-be26-ecfc7ed5185d';
+  const icon = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    'base64',
+  );
+  await mkdir(join(workspace.root, 'data/faces'));
+  await writeFile(join(workspace.root, 'data/faces', `${known}.png`), icon);
+  const { page } = await launch();
+  const id = await addServer(page, '頭像', 25774);
+  await writeFile(
+    join(workspace.servers, id, 'whitelist.json'),
+    JSON.stringify([
+      { uuid: known, name: 'Notch' },
+      { uuid: unknown, name: 'jeb_' },
+    ]),
+  );
+  await openTab(page, '玩家');
+  const row = (name: string) => page.getByRole('listitem').filter({ hasText: name });
+  await expect(row('jeb_')).toBeVisible();
+  const picture = row('Notch').locator('img');
+  await expect
+    .poll(() => picture.evaluate(image => (image as HTMLImageElement).naturalWidth))
+    .toBe(1);
+  await expect(row('jeb_').locator('img')).toHaveCount(0);
 });

@@ -94,7 +94,7 @@ const markFailure = (host: string, error: unknown): void => {
   for (const address of targets) badAddresses.set(address, Date.now() + BAD_ADDRESS_TTL_MS);
 };
 
-const readLimited = async (response: Response, limit: number): Promise<string> => {
+const readLimited = async (response: Response, limit: number): Promise<Buffer> => {
   const chunks: Uint8Array[] = [];
   let received = 0;
   for await (const chunk of response.body ?? []) {
@@ -102,7 +102,7 @@ const readLimited = async (response: Response, limit: number): Promise<string> =
     if (received > limit) throw new AppError('download-corrupt', { file: response.url });
     chunks.push(chunk as Uint8Array);
   }
-  return Buffer.concat(chunks).toString('utf8');
+  return Buffer.concat(chunks);
 };
 
 const sleep = (ms: number, signal?: AbortSignal | null): Promise<void> =>
@@ -158,11 +158,18 @@ export const request = async (url: string, options: RequestOptions = {}): Promis
   throw new AppError('offline', { host }, { cause: lastError });
 };
 
+export const fetchBytes = async (
+  url: string,
+  limit: number,
+  options?: RequestOptions,
+): Promise<Buffer> => readLimited(await request(url, options), limit);
+
 export const fetchJson = async <T>(
   url: string,
   parse: (value: unknown) => T,
   options?: RequestOptions,
-): Promise<T> => parse(JSON.parse(await readLimited(await request(url, options), MAX_JSON_BYTES)));
+): Promise<T> =>
+  parse(JSON.parse((await fetchBytes(url, MAX_JSON_BYTES, options)).toString('utf8')));
 
 export interface DownloadOptions {
   signal?: AbortSignal;

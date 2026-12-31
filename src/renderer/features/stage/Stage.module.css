@@ -151,8 +151,11 @@
   translate: -50% -100%;
 }
 
-.marker span {
-  padding: 2px 8px;
+.marker > span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 8px 3px 3px;
   border-radius: 5px;
   color: var(--on-accent);
   background: var(--accent);
@@ -211,7 +214,7 @@
   }
 }
 
-.away span {
+.away > span {
   color: var(--text);
   background: rgb(var(--veil) / 0.86);
 }
@@ -220,7 +223,8 @@
   background: rgb(var(--veil) / 0.86);
 }
 
-.spawn span {
+.spawn > span {
+  padding-left: 8px;
   color: var(--ground);
   background: var(--text);
 }

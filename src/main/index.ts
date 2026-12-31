@@ -81,11 +81,12 @@ class Application {
   }
 
   async start(): Promise<void> {
-    const { manager, covers, maps, network } = this.services;
+    const { manager, covers, maps, network, faces } = this.services;
     serveAssets(join(import.meta.dirname, '../renderer'), {
       cover: (id, thumbnail) => covers.file(manager.get(id), thumbnail),
       tile: ({ id, dimension, zoom, x, z }, signal) =>
         maps.tile(manager.get(id).worldDirectory, dimension, zoom, x, z, signal),
+      face: uuid => faces.file(uuid),
     });
     this.window = createMainWindow(icon, process.argv.includes(HIDDEN_FLAG));
     this.tray = new TrayIcon(icon, {

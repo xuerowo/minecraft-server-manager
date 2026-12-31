@@ -16,6 +16,7 @@ import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
 import { attempt, say } from '../../lib/store';
 import { Button, classes, IconButton, Segments } from '../../ui/controls';
+import { Face } from '../../ui/Face';
 import {
   cameraFromCover,
   COVER_HEIGHT,
@@ -327,7 +328,10 @@ export const Explorer = (props: {
             className={classes(css.marker, !player.live && css.away)}
             style={toScreen(camera, size, player.x, player.z)}
           >
-            <span>{player.live ? player.name : t('explore.away', { name: player.name })}</span>
+            <span>
+              <Face uuid={player.uuid} name={player.name} size={24} />
+              {player.live ? player.name : t('explore.away', { name: player.name })}
+            </span>
           </div>
         ))}
       </div>

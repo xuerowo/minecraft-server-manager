@@ -6,6 +6,7 @@ import { call } from '../../lib/api';
 import { useText } from '../../lib/i18n';
 import { attempt, showError } from '../../lib/store';
 import { Button, classes, IconButton } from '../../ui/controls';
+import { Face } from '../../ui/Face';
 import { Backdrop, type Tone } from './Backdrop';
 import { Explorer } from './Explorer';
 import {
@@ -64,7 +65,10 @@ const OnlineMarkers = ({ server, view }: { server: ServerSummary; view: MapView 
         style={shown}
         onAnimationEnd={() => setLanded(list => [...list, visit])}
       >
-        <span>{player.name}</span>
+        <span>
+          <Face uuid={player.uuid} name={player.name} size={24} />
+          {player.name}
+        </span>
       </div>
     );
   });

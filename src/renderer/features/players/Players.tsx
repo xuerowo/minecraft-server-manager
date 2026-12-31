@@ -19,13 +19,9 @@ import {
   type MenuEntry,
 } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
+import { Face } from '../../ui/Face';
 import { Empty, Failed, Loading } from '../../ui/states';
 import css from './Players.module.css';
-
-const tint = (name: string): string => {
-  const hash = [...name].reduce((sum, letter) => (sum * 137 + letter.charCodeAt(0) * 53) % 360, 7);
-  return `oklch(0.8 0.085 ${hash})`;
-};
 
 type ReasonAction = 'ban' | 'banIp' | 'kick';
 
@@ -235,13 +231,7 @@ export const Players = ({ server }: { server: ServerSummary }) => {
           <ul className={page.rows}>
             {shown.map(player => (
               <li key={`${player.uuid}${player.name}`} className={classes(page.row, css.row)}>
-                <span
-                  className={css.face}
-                  style={{ ['--tint' as string]: tint(player.name) }}
-                  aria-hidden
-                >
-                  {player.name.slice(0, 1).toUpperCase()}
-                </span>
+                <Face uuid={player.uuid} name={player.name} size={32} />
                 <div className={page.main}>
                   <b className="selectable">{player.name}</b>
                   <span className={page.meta}>

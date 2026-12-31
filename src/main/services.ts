@@ -1,6 +1,7 @@
 import { join } from 'node:path';
-import { app, shell } from 'electron';
+import { app, nativeImage, shell } from 'electron';
 import { AppError } from '@shared/errors';
+import { FaceStore, type PictureCodec } from '@lib/faces';
 import { JavaStore } from '@lib/java';
 import { BackupService } from '@lib/manager/BackupService';
 import { ModsService } from '@lib/manager/ModsService';
@@ -19,6 +20,14 @@ const moveToTrash = (path: string): Promise<void> =>
     throw new AppError('trash-failed', { path }, { cause: error });
   });
 
+const pictures: PictureCodec = {
+  decode: png => {
+    const image = nativeImage.createFromBuffer(png);
+    return { ...image.getSize(), pixels: image.toBitmap() };
+  },
+  encode: ({ pixels, ...size }) => nativeImage.createFromBitmap(Buffer.from(pixels), size).toPNG(),
+};
+
 export interface Services {
   settings: SettingsStore;
   manager: ServerManager;
@@ -31,6 +40,7 @@ export interface Services {
   mods: ModsService;
   maps: MapService;
   covers: CoverService;
+  faces: FaceStore;
 }
 
 export const createServices = (settings: SettingsStore): Services => {
@@ -61,6 +71,7 @@ export const createServices = (settings: SettingsStore): Services => {
     settings,
     maps,
     covers,
+    faces: new FaceStore(join(data, 'faces'), pictures),
     manager,
     backups,
     provisioner,

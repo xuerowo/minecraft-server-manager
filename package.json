@@ -1,7 +1,7 @@
 {
   "name": "worldstead",
   "productName": "Worldstead",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "據點 Worldstead：Minecraft 伺服器管理工具",
   "type": "module",
   "main": "out/main/index.js",

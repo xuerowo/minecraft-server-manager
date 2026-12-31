@@ -7,6 +7,7 @@ import { MAX_ZOOM, MIN_ZOOM } from '../map/protocol';
 export interface AssetSources {
   cover: (id: string, thumbnail: boolean) => string;
   tile: (request: TileRequest, signal: AbortSignal) => Promise<string | null>;
+  face: (uuid: string) => Promise<string | null>;
 }
 
 const tileSchema = z.tuple([
@@ -81,6 +82,10 @@ export const serveAssets = (rendererDirectory: string, sources: AssetSources): v
             sources.cover(parts[0] ?? '', url.searchParams.has('small')),
             immutable,
           );
+        case 'face': {
+          const file = await sources.face(parts[0] ?? '');
+          return file ? await serveFile(file, { 'Cache-Control': 'no-cache' }) : missing();
+        }
         case 'tile': {
           const parsed = tileSchema.safeParse(parts);
           if (!parsed.success) return missing();
