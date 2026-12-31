@@ -23,6 +23,7 @@ const FILES = {
   '島國 V1/session.lock': 'lock',
   '島國 V1/region/r.0.0.mca': 'region'.repeat(5000),
   '島國 V1_nether/level.dat': 'nether',
+  '島國 V1_nether/DIM-1/region/r.0.0.mca': 'nether region',
 };
 
 const setup = async () => {
@@ -127,6 +128,7 @@ describe('還原', () => {
       '島國 V1/region/r.0.0.mca': 'changed',
       '島國 V1/region/r.9.9.mca': 'leftover',
       '島國 V1_the_end/level.dat': 'leftover',
+      '島國 V1_the_end/DIM1/region/r.0.0.mca': 'leftover',
     });
     await restoreBackup(path, directory, '島國 V1', worldOnly);
     const after = await readTree(directory);
@@ -403,6 +405,7 @@ describe('世界的認定', () => {
     const path = await legacyArchive(store.directory, {
       '甲/level.dat': '舊甲',
       '甲_nether/level.dat': '舊甲地獄',
+      '甲_nether/DIM-1/region/r.0.0.mca': 'x',
       '乙/level.dat': '舊乙',
     });
     expect((await store.list({ id: 'a', name: '甲' }))[0]?.worlds).toEqual(['甲', '乙']);
@@ -427,10 +430,39 @@ describe('世界的認定', () => {
     expect(await readTree(directory)).toEqual(before);
   });
 
+  test('名稱像附屬維度的獨立世界還沒有任何地形時，還原也不會移走它', async () => {
+    const { directory, subject, store } = await setup();
+    await rm(join(directory, '島國 V1_nether'), { recursive: true });
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, {
+      '島國 V1_nether/level.dat': 'mine',
+      '島國 V1_nether/playerdata/me.dat': 'mine',
+    });
+    await mkdir(join(directory, '島國 V1_nether/region'));
+    await restoreBackup(path, directory, '島國 V1', worldOnly);
+    expect(await readTree(directory)).toMatchObject({
+      '島國 V1_nether/level.dat': 'mine',
+      '島國 V1_nether/playerdata/me.dat': 'mine',
+    });
+  });
+
+  test('模組設定裡有像世界的資料夾名稱時，設定照樣全部還原', async () => {
+    const { directory, subject, store } = await setup();
+    await writeTree(directory, { 'config/dimensions/a.json': 'old', 'config/other.toml': 'old' });
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, { 'config/dimensions/a.json': 'new', 'config/other.toml': 'new' });
+    await restoreBackup(path, directory, '島國 V1', { ...nothing, settings: true });
+    expect(await readTree(directory)).toMatchObject({
+      'config/dimensions/a.json': 'old',
+      'config/other.toml': 'old',
+    });
+  });
+
   test('缺少世界資訊檔的備份不能拿來換掉世界', async () => {
     const { directory, store } = await setup();
     const path = await legacyArchive(store.directory, {
       '島國 V1/region/r.0.0.mca': 'x',
+      '島國 V1/players/data/someone.dat': 'x',
       '島國 V1_nether/region/r.0.0.mca': 'x',
     });
     const [info] = await store.list({ id: 'a', name: '甲' });
@@ -449,6 +481,7 @@ describe('名稱寫法不同', () => {
     await writeTree(directory, {
       'World/level.dat': 'level',
       'world_nether/level.dat': 'nether',
+      'world_nether/DIM-1/region/r.0.0.mca': 'nether region',
       'World_the_end/region/placeholder': '',
       'start.bat': '@echo off\r\njava -jar .\\Server.jar nogui\r\n',
     });
@@ -570,6 +603,11 @@ test('備份裡只有別的 jar、沒有真正的伺服器程式時，不提供�
   });
   const [older] = await store.list({ id: 'a', name: '甲' });
   expect(older?.parts).toEqual(['settings']);
+  await rm(older!.id);
+  await writeTree(directory, { 'bin/server.jar': 'nested' });
+  await createBackup(store.directory, { ...subject, jar: 'bin/server.jar' }, 'before-upgrade');
+  const [nested] = await store.list({ id: 'a', name: '甲' });
+  expect(nested?.parts).not.toContain('program');
 });
 
 test('正在還原的備份不會被自動清理刪掉', async () => {

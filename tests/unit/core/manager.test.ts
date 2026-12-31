@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { expect, test } from 'vitest';
@@ -83,13 +83,16 @@ test('手動備份不改寫設定檔，還原後可以再還原回來', async ()
 
 test('備份的世界資訊損壞時，連程式一起還原也會拒絕', async () => {
   const { backups, directory } = await open({});
-  await writeFile(join(directory, 'world', 'level.dat'), 'broken');
+  const level = join(directory, 'world', 'level.dat');
+  const intact = await readFile(level);
+  await writeFile(level, 'broken');
   const path = await backups.create('a', 'before-upgrade');
+  await writeFile(level, intact);
   const selection = { program: true, settings: false, playerLists: false, mods: false };
   await expect(backups.restore('a', path, { ...selection, world: 'world' })).rejects.toMatchObject({
     code: 'level-unreadable',
   });
-  expect((await readTree(directory))['world/level.dat']).toBe('broken');
+  expect(await readFile(level)).toEqual(intact);
 });
 
 test('伺服器沒有回報暫停存檔時不備份，並請它恢復自動存檔', async () => {
@@ -110,10 +113,11 @@ test('伺服器沒有回報暫停存檔時不備份，並請它恢復自動存�
 test('改啟動設定時只動指定的項目，其他以檔案裡的為準', async () => {
   const { manager, directory } = await open({});
   await writeTree(directory, {
-    'start.bat': '@echo off\r\njava -Xms1G -Xmx3G -XX:+UseZGC -jar server.jar nogui\r\n',
+    'start.bat':
+      '@echo off\r\njava -Xms1G -Xmx3G -XX:+UseZGC --add-opens java.base/java.lang=ALL-UNNAMED -jar server.jar nogui\r\n',
   });
   await manager.setLaunchSettings('a', { maxMemoryMb: 4096 });
   const script = (await readTree(directory))['start.bat'];
   expect(script).toContain('-Xmx4096M');
-  expect(script).toContain('-XX:+UseZGC');
+  expect(script).toContain('-XX:+UseZGC --add-opens java.base/java.lang=ALL-UNNAMED');
 });

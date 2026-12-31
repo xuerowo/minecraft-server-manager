@@ -11,8 +11,8 @@ import {
   type NbtCompound,
   type NbtValue,
 } from '../nbt';
-import { isMissing } from '../files';
-import { LEVEL_FILES, OVERWORLD_FOLDERS } from '../layout';
+import { isDirectory, isMissing } from '../files';
+import { DIMENSION_FOLDERS, LEVEL_FILES, OVERWORLD_FOLDERS } from '../layout';
 import { listRegions } from './region';
 
 export interface LevelInfo {
@@ -34,7 +34,7 @@ export interface WorldDimension {
 
 const DIFFICULTIES = ['peaceful', 'easy', 'normal', 'hard'];
 
-const DIMENSION_FOLDERS: {
+const DIMENSIONS: {
   dimension: Dimension;
   modern: string;
   legacy: string;
@@ -112,10 +112,16 @@ const isFilled = (directory: string): Promise<boolean> =>
     () => false,
   );
 
-export const hasOverworld = async (directory: string): Promise<boolean> =>
-  (await Promise.all(OVERWORLD_FOLDERS.map(inner => isFilled(join(directory, inner))))).includes(
-    true,
+export const isStandaloneWorld = async (directory: string): Promise<boolean> => {
+  const holds = async (
+    folders: string[],
+    check: (path: string) => Promise<boolean>,
+  ): Promise<boolean> =>
+    (await Promise.all(folders.map(inner => check(join(directory, inner))))).includes(true);
+  return (
+    (await holds(OVERWORLD_FOLDERS, isFilled)) || !(await holds(DIMENSION_FOLDERS, isDirectory))
   );
+};
 
 export const isWorldLocked = async (directory: string): Promise<boolean> => {
   try {
@@ -133,7 +139,7 @@ export const isWorldLocked = async (directory: string): Promise<boolean> => {
 
 const candidateDirectories = (
   worldDir: string,
-  { modern, legacy, suffix }: (typeof DIMENSION_FOLDERS)[number],
+  { modern, legacy, suffix }: (typeof DIMENSIONS)[number],
 ): string[] => {
   return [
     join(worldDir, 'dimensions', 'minecraft', modern),
@@ -144,7 +150,7 @@ const candidateDirectories = (
 
 export const findDimensions = async (worldDir: string): Promise<WorldDimension[]> => {
   const found = await Promise.all(
-    DIMENSION_FOLDERS.map(async folder => {
+    DIMENSIONS.map(async folder => {
       for (const directory of candidateDirectories(worldDir, folder)) {
         if ((await listRegions(join(directory, 'region'))).length > 0)
           return { dimension: folder.dimension, directory };

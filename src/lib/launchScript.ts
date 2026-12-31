@@ -227,7 +227,13 @@ export const applyLaunchSettings = (
     throw new AppError('memory-invalid');
   }
   const extra = tokenize(settings.javaArgs);
-  if (extra.some(token => token === '-jar' || MEMORY_FLAG.test(token) || !/^[-@]/.test(token))) {
+  const isMisplaced = (token: string, index: number): boolean =>
+    !/^[-@]/.test(token) && !/^--[^=]+$/.test(extra[index - 1] ?? '');
+  if (
+    extra.some(
+      (token, index) => token === '-jar' || MEMORY_FLAG.test(token) || isMisplaced(token, index),
+    )
+  ) {
     throw new AppError('launch-script-invalid', { file: SCRIPT_NAME, detail: settings.javaArgs });
   }
   return {

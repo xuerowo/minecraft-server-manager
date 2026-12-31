@@ -46,25 +46,27 @@ const isFolderOf = (worldName: string, folder: string): boolean =>
 
 export const standaloneWorlds = (
   worlds: string[],
-  hasOverworld: (folder: string) => boolean,
+  isStandalone: (folder: string) => boolean,
 ): string[] =>
   worlds.filter(
-    name => hasOverworld(name) || !worlds.some(base => base !== name && isFolderOf(base, name)),
+    name => isStandalone(name) || !worlds.some(base => base !== name && isFolderOf(base, name)),
   );
 
 export const isDimensionFolder = (name: string): boolean => /_(nether|the_end)$/i.test(name);
 
 export const OVERWORLD_FOLDERS = ['region', 'dimensions/minecraft/overworld/region'];
 
-const WORLD_CONTENT = /^([^/]+)\/(?:region|entities|poi|playerdata|dimensions|DIM-?1)\//;
-
-export const foldersLikeWorlds = (paths: string[]): ReadonlySet<string> =>
-  new Set(paths.flatMap(path => WORLD_CONTENT.exec(path)?.[1] ?? []));
+export const DIMENSION_FOLDERS = [
+  'DIM-1',
+  'DIM1',
+  'dimensions/minecraft/the_nether',
+  'dimensions/minecraft/the_end',
+];
 
 export const otherWorlds = (
   worlds: string[],
   worldName: string,
-  hasOverworld: (folder: string) => boolean,
+  isStandalone: (folder: string) => boolean,
 ): ReadonlySet<string> =>
   new Set(
     worlds
@@ -72,7 +74,7 @@ export const otherWorlds = (
       .filter(
         folder =>
           folder.toLowerCase() !== worldName.toLowerCase() &&
-          (!isFolderOf(worldName, folder) || hasOverworld(folder)),
+          (!isFolderOf(worldName, folder) || isStandalone(folder)),
       ),
   );
 

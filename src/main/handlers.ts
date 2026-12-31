@@ -224,7 +224,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
         change: z.object({
           maxMemoryMb: z.number().int().optional(),
           javaArgs: text.optional(),
-          javaPath: text.nullable().optional(),
+          javaPath: text.min(1).nullable().optional(),
         }),
       }),
       run: ({ id, change }) => done(manager.setLaunchSettings(id, change)),

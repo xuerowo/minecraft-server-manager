@@ -24,8 +24,8 @@ import { parseScript, readCommand, SCRIPT_NAME, writeCommand } from './launchScr
 import {
   assertWorldName,
   classify,
-  foldersLikeWorlds,
   type ContentCategory,
+  DIMENSION_FOLDERS,
   LEVEL_FILES,
   MOD_FOLDERS,
   otherWorlds,
@@ -37,7 +37,7 @@ import {
 } from './layout';
 import { updateProperties } from './propertiesFile';
 import { Swap } from './swap';
-import { hasOverworld } from './world/level';
+import { isStandaloneWorld } from './world/level';
 import { createVerifiedZip, SourceChangedError, withZip, type ZipReader } from './zip';
 
 const MANIFEST_NAME = 'worldstead-backup.json';
@@ -105,11 +105,13 @@ export const otherWorldsIn = async (
   const folders = (await readdir(serverDir)).filter(name => !name.startsWith('.'));
   const levels = folders.flatMap(name => LEVEL_FILES.map(file => `${name}/${file}`));
   const present = await Promise.all(levels.map(path => exists(join(serverDir, path))));
-  const complete = await Promise.all(folders.map(name => hasOverworld(join(serverDir, name))));
+  const standalone = await Promise.all(
+    folders.map(name => isStandaloneWorld(join(serverDir, name))),
+  );
   return otherWorlds(
     worldsAmong(levels.filter((_path, index) => present[index])),
     worldName,
-    folder => complete[folders.indexOf(folder)] ?? false,
+    folder => standalone[folders.indexOf(folder)] ?? false,
   );
 };
 
@@ -213,29 +215,34 @@ const holdsProgram = async (
   names: string[],
   recorded: string | null | undefined,
 ): Promise<boolean> => {
-  if (recorded !== undefined) return recorded !== null && matchPath(names, recorded) !== undefined;
-  const jar = jarInScript(await zip.read(SCRIPT_NAME));
-  return jar === undefined ? chooseServerJar(names) !== null : matchPath(names, jar) !== undefined;
+  const programs = names.filter(name => !name.includes('/'));
+  const jar = recorded === undefined ? jarInScript(await zip.read(SCRIPT_NAME)) : recorded;
+  if (jar === null) return false;
+  return jar === undefined
+    ? chooseServerJar(programs) !== null
+    : matchPath(programs, jar) !== undefined;
 };
 
 const describeArchive = async (zip: ZipReader): Promise<Archive> => {
   const manifest = await readManifest(zip);
   const names = zip.entries.filter(entry => !entry.directory).map(entry => entry.name);
   const all = worldsAmong(names);
-  const worldLike = foldersLikeWorlds(names);
-  const hasOverworldIn = (folder: string): boolean =>
-    names.some(name => OVERWORLD_FOLDERS.some(inner => name.startsWith(`${folder}/${inner}/`)));
+  const holds = (folder: string, inner: string[]): boolean =>
+    names.some(name => inner.some(path => name.startsWith(`${folder}/${path}/`)));
+  const isStandalone = (folder: string): boolean =>
+    holds(folder, OVERWORLD_FOLDERS) || !holds(folder, DIMENSION_FOLDERS);
   const recorded = manifest?.worldName.toLowerCase();
   const worlds =
     recorded === undefined
-      ? standaloneWorlds(all, hasOverworldIn)
+      ? standaloneWorlds(all, isStandalone)
       : all.filter(name => name.toLowerCase() === recorded);
   const categoriesFor: Archive['categoriesFor'] = worldName => {
-    const others = otherWorlds(all, worldName, hasOverworldIn);
+    const others = otherWorlds(all, worldName, isStandalone);
     return path => {
       if (path === MANIFEST_NAME) return 'skip';
       const category = classify(path, worldName, others);
-      return category === 'settings' && worldLike.has(topOf(path)) ? 'skip' : category;
+      const unknown = manifest === null && path.includes('/') && topOf(path) !== 'config';
+      return category === 'settings' && unknown ? 'skip' : category;
     };
   };
   const found = new Set(names.map(categoriesFor(manifest?.worldName ?? worlds[0] ?? 'world')));
