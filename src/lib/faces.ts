@@ -12,7 +12,7 @@ const MAX_BYTES = 1024 * 1024;
 const KEEP_MS = 24 * 60 * 60_000;
 const ABSENT_MS = 60 * 60_000;
 const DEADLINE_MS = 20_000;
-const LANES = 4;
+const MAX_ACTIVE = 4;
 
 const FACE = 8;
 const SKIN_WIDTH = 64;
@@ -79,24 +79,24 @@ const findSkin = async (id: string, options: RequestOptions): Promise<string | n
   const { textures } = texturesSchema.parse(
     JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')),
   );
-  const [, address] = TEXTURE.exec(textures.SKIN?.url ?? '') ?? [];
-  return address === undefined ? null : `https://${address}`;
+  if (!textures.SKIN) return null;
+  const [, address] = TEXTURE.exec(textures.SKIN.url) ?? [];
+  if (address === undefined) throw new Error('unexpected skin address');
+  return `https://${address}`;
 };
 
 const isOutage = (error: unknown): boolean => {
   if (!(error instanceof AppError)) return false;
   const status = Number(error.params.status);
-  return ['offline', 'cancelled'].includes(error.code) || status === 429 || status >= 500;
+  return error.code === 'offline' || status === 429 || status >= 500;
 };
 
 export class FaceStore {
   private readonly pending = new Map<string, Promise<string | null>>();
   private readonly absentUntil = new Map<string, number>();
   private pausedUntil = 0;
-  private readonly lanes: Promise<unknown>[] = Array.from({ length: LANES }, () =>
-    Promise.resolve(),
-  );
-  private turn = 0;
+  private readonly waiting: (() => void)[] = [];
+  private active = 0;
 
   constructor(
     private readonly directory: string,
@@ -116,11 +116,23 @@ export class FaceStore {
   private refresh(id: string, path: string): Promise<string | null> {
     const known = this.pending.get(id);
     if (known) return known;
-    const lane = this.turn++ % LANES;
-    const work = this.lanes[lane]!.then(() => this.download(id, path));
-    this.lanes[lane] = work;
+    const work = this.takeTurn(() => this.download(id, path)).finally(() =>
+      this.pending.delete(id),
+    );
     this.pending.set(id, work);
-    return work.finally(() => this.pending.delete(id));
+    return work;
+  }
+
+  private async takeTurn<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= MAX_ACTIVE) await new Promise<void>(resolve => this.waiting.push(resolve));
+    else this.active++;
+    try {
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active--;
+    }
   }
 
   private async download(id: string, path: string): Promise<string | null> {
@@ -138,8 +150,9 @@ export class FaceStore {
       await writeFileAtomic(path, this.codec.encode(face));
       return path;
     } catch (error) {
-      if (isOutage(error)) this.pausedUntil = Date.now() + FACE_RETRY_MS;
-      else this.absentUntil.set(id, now + ABSENT_MS);
+      const again = Date.now() + FACE_RETRY_MS;
+      if (isOutage(error)) this.pausedUntil = again;
+      else this.absentUntil.set(id, options.signal.aborted ? again : now + ABSENT_MS);
       return null;
     }
   }

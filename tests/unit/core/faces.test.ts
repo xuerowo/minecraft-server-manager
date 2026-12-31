@@ -151,12 +151,39 @@ test('過期的頭像先照用，更新失敗也不會不見', async () => {
   await vi.waitFor(async () => expect(await exists(path)).toBe(false));
 });
 
-test('某位玩家的下載很慢時，其他人不用等', async () => {
-  vi.mocked(fetchBytes).mockImplementation(url => {
-    if (url.endsWith(ALEX.replaceAll('-', ''))) return new Promise(() => undefined);
+test('有人下載很慢時，其他人接著用空出來的名額；逾時只影響那個人', async () => {
+  const deadline = new AbortController();
+  vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
+  onTestFinished(() => void vi.restoreAllMocks());
+  vi.mocked(fetchBytes).mockImplementation((url, _limit, options) => {
+    if (url.endsWith(ALEX.replaceAll('-', '')))
+      return new Promise((_resolve, reject) =>
+        options?.signal?.addEventListener('abort', () => reject(new AppError('cancelled'))),
+      );
     return Promise.resolve(url.includes('/texture/') ? Buffer.from('png') : profile(SKIN_URL));
   });
   const store = new FaceStore(await temporaryDirectory(), codec);
-  void store.file(ALEX);
+  const slow = store.file(ALEX);
+  await vi.waitFor(() => expect(calls()).toHaveLength(1));
+  const others = Array.from({ length: 12 }, (_, index) =>
+    store.file(`00000000-0000-4000-8000-${String(index).padStart(12, '0')}`),
+  );
+  expect(await Promise.all(others)).not.toContain(null);
+  deadline.abort();
+  expect(await slow).toBeNull();
   expect(await store.file(NOOR)).not.toBeNull();
+});
+
+test('官方回傳看不懂的網址時，原本的頭像留著', async () => {
+  const directory = await temporaryDirectory();
+  await writeTree(directory, { [`${ALEX}.png`]: 'old' });
+  const path = join(directory, `${ALEX}.png`);
+  await utimes(path, new Date(0), new Date(0));
+  answer(url =>
+    profile(url.endsWith(ALEX.replaceAll('-', '')) ? 'http://example.com/a' : SKIN_URL),
+  );
+  const store = new FaceStore(directory, codec);
+  await store.file(ALEX);
+  await store.file(NOOR);
+  expect(await readFile(path, 'utf8')).toBe('old');
 });
