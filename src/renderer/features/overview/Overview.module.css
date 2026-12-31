@@ -105,7 +105,12 @@
   min-width: 0;
 }
 
+.address button:first-child > :not(.host) {
+  flex: none;
+}
+
 .address .host {
+  min-width: 60px;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--text);

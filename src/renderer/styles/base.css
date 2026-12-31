@@ -158,3 +158,9 @@ svg {
     transition-duration: 1ms !important;
   }
 }
+
+@media (max-width: 800px) {
+  :root {
+    --sidebar: 80px;
+  }
+}

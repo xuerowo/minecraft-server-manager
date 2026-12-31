@@ -141,3 +141,24 @@
   align-items: center;
   color: var(--text-soft);
 }
+
+@media (max-width: 800px) {
+  .form > div:not(.actions, .toggleRow),
+  .property {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .toggleRow {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .form > div:not(.toggleRow, .actions) > :nth-child(2) {
+    grid-area: auto;
+    order: 1;
+  }
+
+  .control {
+    justify-content: flex-start;
+  }
+}

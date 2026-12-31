@@ -52,7 +52,7 @@ const ServerItem = ({ server, current }: { server: ServerSummary; current: boole
           </span>
         )}
       </span>
-      <span>
+      <span className={css.words}>
         <span className={css.name}>{server.name}</span>
         <span className={css.note}>
           {server.task ? (
@@ -75,7 +75,7 @@ export const Sidebar = () => {
     <aside className={css.sidebar}>
       <div className={css.brand}>
         <Mark size={20} />
-        {t('app.name')}
+        <span className={css.words}>{t('app.name')}</span>
       </div>
       <nav className={css.list} aria-label={t('sidebar.label')}>
         {order.map(id => {
@@ -84,9 +84,14 @@ export const Sidebar = () => {
         })}
       </nav>
       <div className={css.foot}>
-        <button type="button" className={css.add} onClick={() => openDialog({ kind: 'create' })}>
+        <button
+          type="button"
+          className={css.add}
+          title={t('sidebar.add')}
+          onClick={() => openDialog({ kind: 'create' })}
+        >
           <Plus size={18} />
-          {t('sidebar.add')}
+          <span className={css.words}>{t('sidebar.add')}</span>
         </button>
         <IconButton
           icon={Settings}

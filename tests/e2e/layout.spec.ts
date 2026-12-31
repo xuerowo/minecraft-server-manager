@@ -35,10 +35,16 @@ const findProblems = (page: Page): Promise<string[]> =>
         if (wide > 2 && tall > 2 && !one.element.closest('nav') && !other.element.closest('nav'))
           problems.push(`重疊：${name(one.element)} 與 ${name(other.element)}`);
       }
-    for (const element of document.querySelectorAll('main *')) {
+    for (const element of document.querySelectorAll('main, main *')) {
       const style = getComputedStyle(element);
       if (style.overflowX === 'auto' && element.scrollWidth > element.clientWidth + 1)
         problems.push(`橫向捲軸：${name(element)}`);
+    }
+    for (const text of document.querySelectorAll('main :is(label, b, p, h2, h3, span)')) {
+      const box = text.getBoundingClientRect();
+      const words = (text.textContent ?? '').trim();
+      if (words.length > 3 && box.width > 0 && box.width < 40 && box.height > 80)
+        problems.push(`文字被擠成直排：${name(text)}`);
     }
     return problems;
   });
