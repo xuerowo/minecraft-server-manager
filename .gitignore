@@ -1,33 +1,17 @@
-# Node.js
 node_modules/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.npm
-package-lock.json
-
-# Build and Distribution
 dist/
+out/
 release/
-build/
-
-# Vite
-*.local
-
-# Editor and System
+*.log
+*.tsbuildinfo
 .vscode/
 .idea/
-.DS_Store
 Thumbs.db
-*.log
+.DS_Store
+test-results/
+playwright-report/
 
-# Minecraft specific
-地圖備份/
 servers/
-
-# Scripts artifacts
-scripts/all_keys.txt
-scripts/current_keys.txt
-
-# Agent working files
+backups/
+地圖備份/
 agent-work/
