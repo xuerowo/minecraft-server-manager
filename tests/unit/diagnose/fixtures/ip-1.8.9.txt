@@ -1,0 +1,35 @@
+[17:51:15] [Server thread/INFO]: Starting minecraft server version 1.8.9
+[17:51:15] [Server thread/INFO]: Loading properties
+[17:51:15] [Server thread/INFO]: Default game type: SURVIVAL
+[17:51:15] [Server thread/ERROR]: Encountered an unexpected exception
+java.net.UnknownHostException: ?????????
+	at java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method) ~[?:1.8.0_51]
+	at java.net.InetAddress$2.lookupAllHostAddr(InetAddress.java:928) ~[?:1.8.0_51]
+	at java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1323) ~[?:1.8.0_51]
+	at java.net.InetAddress.getAllByName0(InetAddress.java:1276) ~[?:1.8.0_51]
+	at java.net.InetAddress.getAllByName(InetAddress.java:1192) ~[?:1.8.0_51]
+	at java.net.InetAddress.getAllByName(InetAddress.java:1126) ~[?:1.8.0_51]
+[17:51:15] [Server thread/ERROR]: This crash report has been saved to: C:\servers\demo\.\crash-reports\crash-2026-12-31_17.51.15-server.txt
+[17:51:15] [Server thread/INFO]: Stopping server
+[17:51:15] [Server Shutdown Thread/INFO]: Stopping server
+2026-12-31 17:51:15,255 ERROR Attempted to append to non-started appender File
+2026-12-31 17:51:15,257 ERROR Unable to write to stream logs/latest.log for appender File
+2026-12-31 17:51:15,257 ERROR An exception occurred processing Appender File org.apache.logging.log4j.core.appender.AppenderLoggingException: Error writing to RandomAccessFile logs/latest.log
+	at org.apache.logging.log4j.core.appender.rolling.RollingRandomAccessFileManager.flush(RollingRandomAccessFileManager.java:109)
+	at org.apache.logging.log4j.core.appender.rolling.RollingRandomAccessFileManager.write(RollingRandomAccessFileManager.java:90)
+	at org.apache.logging.log4j.core.appender.OutputStreamManager.write(OutputStreamManager.java:129)
+	at org.apache.logging.log4j.core.appender.AbstractOutputStreamAppender.append(AbstractOutputStreamAppender.java:113)
+	at org.apache.logging.log4j.core.appender.RollingRandomAccessFileAppender.append(RollingRandomAccessFileAppender.java:96)
+	at org.apache.logging.log4j.core.config.AppenderControl.callAppender(AppenderControl.java:99)
+Caused by: java.io.IOException: Stream Closed
+	at java.io.RandomAccessFile.writeBytes(Native Method)
+	at java.io.RandomAccessFile.write(RandomAccessFile.java:525)
+	at org.apache.logging.log4j.core.appender.rolling.RollingRandomAccessFileManager.flush(RollingRandomAccessFileManager.java:106)
+2026-12-31 17:51:15,257 ERROR Attempted to append to non-started appender ServerGuiConsole
+Exception in thread "Server Shutdown Thread" org.apache.logging.log4j.core.appender.AppenderLoggingException: Attempted to append to non-started appender ServerGuiConsole
+	at org.apache.logging.log4j.core.config.AppenderControl.callAppender(AppenderControl.java:89)
+	at org.apache.logging.log4j.core.config.LoggerConfig.callAppenders(LoggerConfig.java:425)
+	at org.apache.logging.log4j.core.config.LoggerConfig.log(LoggerConfig.java:406)
+	at org.apache.logging.log4j.core.config.LoggerConfig.log(LoggerConfig.java:367)
+	at org.apache.logging.log4j.core.Logger.log(Logger.java:110)
+	at org.apache.logging.log4j.spi.AbstractLogger.info(AbstractLogger.java:1011)

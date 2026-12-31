@@ -1,0 +1,68 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[17:56:28] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[17:56:35] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[17:56:35] [ServerMain/WARN]: Error reading pack metadata, attempting fallback type
+com.google.gson.JsonParseException: Pack version declaration mismatch between supported_formats (from 1) and min_format (81.0)
+	at com.mojang.serialization.DataResult$Error.getOrThrow(DataResult.java:287)
+	at net.minecraft.server.packs.resources.ResourceMetadata$2.getSection(ResourceMetadata.java:40)
+	at net.minecraft.server.packs.AbstractPackMetadataResources.getMetadataSection(AbstractPackMetadataResources.java:26)
+	at net.minecraft.server.packs.repository.Pack.readPackMetadata(Pack.java:58)
+	at net.minecraft.server.packs.repository.Pack.readMetaAndCreate(Pack.java:43)
+	at net.minecraft.server.packs.repository.FolderRepositorySource.lambda$loadPacks$0(FolderRepositorySource.java:60)
+[17:56:35] [ServerMain/INFO]: Found new data pack file/broken, loading it automatically
+[17:56:36] [Worker-Main-7/ERROR]: Registry loading errors:
+> Errors in registry minecraft:root:
+>> Errors in element minecraft:worldgen/biome:
+java.lang.IllegalStateException: Unbound values in registry ResourceKey[minecraft:root / minecraft:worldgen/biome]: [minecraft:plains]
+	at net.minecraft.core.MappedRegistry.freeze(MappedRegistry.java:301)
+	at net.minecraft.resources.RegistryLoadTask.freezeRegistry(RegistryLoadTask.java:84)
+	at net.minecraft.resources.RegistryDataLoader.lambda$load$3(RegistryDataLoader.java:287)
+	at java.base/java.util.stream.ReferencePipeline$2$1.accept(ReferencePipeline.java:196)
+	at java.base/java.util.AbstractList$RandomAccessSpliterator.forEachRemaining(AbstractList.java:722)
+	at java.base/java.util.stream.AbstractPipeline.copyInto(AbstractPipeline.java:570)
+> Errors in registry minecraft:worldgen/biome:
+>> Errors in element minecraft:plains:
+java.lang.IllegalStateException: Failed to parse minecraft:plains from pack file/broken
+	at net.minecraft.resources.RegistryLoadTask$PendingRegistration.loadFromResource(RegistryLoadTask.java:112)
+	at net.minecraft.resources.ResourceManagerRegistryLoadTask.lambda$load$2(ResourceManagerRegistryLoadTask.java:47)
+	at net.minecraft.util.thread.ParallelMapTransform$Container.applyOperation(ParallelMapTransform.java:89)
+	at net.minecraft.util.thread.ParallelMapTransform$SingleTaskSplitter.lambda$scheduleBatch$0(ParallelMapTransform.java:160)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncRun.run(CompletableFuture.java:1825)
+	at java.base/java.util.concurrent.CompletableFuture$AsyncRun.exec(CompletableFuture.java:1817)
+Caused by: com.google.gson.JsonSyntaxException: java.io.EOFException: End of input at line 1 column 13 path $.broken
+	at com.google.gson.internal.Streams.parse(Streams.java:58)
+	at com.google.gson.JsonParser.parseReader(JsonParser.java:144)
+	at net.minecraft.util.StrictJsonParser.parse(StrictJsonParser.java:27)
+	at net.minecraft.resources.RegistryLoadTask$PendingRegistration.loadFromResource(RegistryLoadTask.java:109)
+Caused by: java.io.EOFException: End of input at line 1 column 13 path $.broken
+	at com.google.gson.stream.JsonReader.nextNonWhitespace(JsonReader.java:1722)
+	at com.google.gson.stream.JsonReader.doPeek(JsonReader.java:703)
+	at com.google.gson.stream.JsonReader.peek(JsonReader.java:554)
+	at com.google.gson.internal.bind.JsonElementTypeAdapter.read(JsonElementTypeAdapter.java:102)
+	at com.google.gson.internal.Streams.parse(Streams.java:48)
+[17:56:36] [ServerMain/WARN]: Failed to load datapacks, can't proceed with server load. You can either fix your datapacks or reset to vanilla with --safeMode
+java.util.concurrent.ExecutionException: net.minecraft.ReportedException: Registry Loading
+	at java.base/java.util.concurrent.CompletableFuture.wrapInExecutionException(CompletableFuture.java:345)
+	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:440)
+	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2094)
+	at net.minecraft.server.Main.main(Main.java:199)
+	at net.minecraft.bundler.Main.lambda$run$0(Main.java:54)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: net.minecraft.ReportedException: Registry Loading
+	at net.minecraft.resources.RegistryDataLoader.createReportWithBriefInfo(RegistryDataLoader.java:355)
+	at net.minecraft.resources.RegistryDataLoader.logErrors(RegistryDataLoader.java:320)
+	at net.minecraft.resources.RegistryDataLoader.lambda$load$2(RegistryDataLoader.java:289)
+	at java.base/java.util.concurrent.CompletableFuture$UniApply.tryFire(CompletableFuture.java:667)
+	at java.base/java.util.concurrent.CompletableFuture$Completion.exec(CompletableFuture.java:504)
+	at java.base/java.util.concurrent.ForkJoinTask.doExec(ForkJoinTask.java:511)
+Caused by: java.lang.IllegalStateException: Failed to load registries due to errors
+	at net.minecraft.resources.RegistryDataLoader.createReportWithBriefInfo(RegistryDataLoader.java:339)

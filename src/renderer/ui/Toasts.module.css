@@ -1,0 +1,39 @@
+.stack {
+  position: fixed;
+  z-index: 80;
+  right: 20px;
+  bottom: 20px;
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 420px;
+  padding: 12px 8px 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--raised-2);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.5);
+  pointer-events: auto;
+  user-select: text;
+  animation: rise 200ms var(--ease);
+}
+
+.toast > svg {
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.error > svg {
+  color: var(--danger);
+}
+
+.toast button {
+  height: 24px;
+  width: 24px;
+}

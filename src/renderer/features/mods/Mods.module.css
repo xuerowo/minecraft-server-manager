@@ -1,0 +1,65 @@
+.item {
+  grid-template-columns: 40px 1fr auto;
+}
+
+.icon {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: var(--raised-2);
+  object-fit: cover;
+}
+
+.icon:is(span) {
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+}
+
+.summary {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.off b {
+  color: var(--text-dim);
+}
+
+.search {
+  position: relative;
+  flex: 1;
+}
+
+.search svg {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  color: var(--text-dim);
+}
+
+.search input {
+  padding-left: 34px;
+}
+
+.plan {
+  display: grid;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.plan li {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.more {
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}

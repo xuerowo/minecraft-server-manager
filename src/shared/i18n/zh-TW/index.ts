@@ -1,6 +1,9 @@
 import { diagnosis } from './diagnosis';
+import { errors } from './errors';
 import { map } from './map';
 import { mods } from './mods';
 import { network } from './network';
+import { properties } from './properties';
+import { ui } from './ui';
 
-export const zhTW = { diagnosis, map, mods, network };
+export const zhTW = { ...ui, diagnosis, errors, map, mods, network, properties };

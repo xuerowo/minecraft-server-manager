@@ -2,8 +2,10 @@ import type { Language } from '../types';
 import { enUS } from './en-US';
 import { zhCN } from './zh-CN';
 import { zhTW } from './zh-TW';
+import type { ui } from './zh-TW/ui';
 
 export type Messages = typeof zhTW;
+export type UiSection = keyof typeof ui;
 
 type Leaves<T> = T extends string
   ? ''

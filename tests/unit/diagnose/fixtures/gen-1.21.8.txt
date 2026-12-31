@@ -1,0 +1,18 @@
+Starting net.minecraft.server.Main
+[17:52:15] [ServerMain/ERROR]: Failed to start the minecraft server
+com.google.gson.JsonParseException: com.google.gson.stream.MalformedJsonException: Unterminated string at line 1 column 16 path $.layers[0].
+See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
+	at bbq.a(SourceFile:527) ~[server-1.21.8.jar:?]
+	at bbq.a(SourceFile:564) ~[server-1.21.8.jar:?]
+	at bbq.a(SourceFile:560) ~[server-1.21.8.jar:?]
+	at arj.e(SourceFile:124) ~[server-1.21.8.jar:?]
+	at arm.a(SourceFile:130) ~[server-1.21.8.jar:?]
+	at arm.a(SourceFile:150) ~[server-1.21.8.jar:?]
+Caused by: com.google.gson.stream.MalformedJsonException: Unterminated string at line 1 column 16 path $.layers[0].
+See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
+	at com.google.gson.stream.JsonReader.syntaxError(JsonReader.java:1754) ~[gson-2.11.0.jar:?]
+	at com.google.gson.stream.JsonReader.nextQuotedValue(JsonReader.java:1120) ~[gson-2.11.0.jar:?]
+	at com.google.gson.stream.JsonReader.nextName(JsonReader.java:881) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$28.read(TypeAdapters.java:879) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$28.read(TypeAdapters.java:820) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$34$1.read(TypeAdapters.java:1144) ~[gson-2.11.0.jar:?]

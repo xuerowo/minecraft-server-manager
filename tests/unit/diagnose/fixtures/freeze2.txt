@@ -1,0 +1,42 @@
+[18:20:17 ERROR]: 		org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474)
+[18:20:17 ERROR]: 		net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1663)
+[18:20:17 ERROR]: 		net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1531)
+[18:20:17 ERROR]: 		net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1253)
+[18:20:17 ERROR]: 		net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:310)
+[18:20:17 ERROR]: 		net.minecraft.server.MinecraftServer$$Lambda/0x0000000100fc5208.run(Unknown Source)
+[18:20:17 ERROR]: 		java.base@21.0.7/java.lang.Thread.runWith(Thread.java:1596)
+[18:20:17 ERROR]: 		java.base@21.0.7/java.lang.Thread.run(Thread.java:1583)
+[18:20:17 ERROR]: ------------------------------
+[18:20:17 ERROR]: --- DO NOT REPORT THIS TO PAPER - THIS IS NOT A BUG OR A CRASH ---
+[18:20:17 ERROR]: ------------------------------
+[18:20:18 ERROR]: ------------------------------
+[18:20:18 ERROR]: The server has stopped responding! This is (probably) not a Paper bug.
+[18:20:18 ERROR]: If you see a plugin in the Server thread dump below, then please report it to that author
+[18:20:18 ERROR]: 	 *Especially* if it looks like HTTP or MySQL operations are occurring
+[18:20:18 ERROR]: If you see a world save or edit, then it means you did far more than your server can handle at once
+[18:20:18 ERROR]: 	 If this is the case, consider increasing timeout-time in spigot.yml but note that this will replace the crash with LARGE lag spikes
+[18:20:18 ERROR]: If you are unsure or still think this is a Paper bug, please report this to https://github.com/PaperMC/Paper/issues
+[18:20:18 ERROR]: Be sure to include ALL relevant console errors and Minecraft crash reports
+[18:20:18 ERROR]: Paper version: 1.21.8-60-29c8822 (MC: 1.21.8)
+[18:20:18 ERROR]: ------------------------------
+[18:20:18 ERROR]: Server thread dump (Look for plugins here before reporting to Paper!):
+[18:20:18 ERROR]: ------------------------------
+[18:20:18 ERROR]: Current Thread: Server thread
+[18:20:18 ERROR]: 	PID: 68 | Suspended: false | Native: false | State: TIMED_WAITING
+[18:20:18 ERROR]: 	Stack:
+[18:20:18 ERROR]: 		java.base@21.0.7/java.lang.Thread.sleep0(Native Method)
+[18:20:18 ERROR]: 		java.base@21.0.7/java.lang.Thread.sleep(Thread.java:509)
+[18:20:18 ERROR]: 		Freeze-1.jar//demo.Plug.lambda$onEnable$0(Plug.java:3)
+[18:20:18 ERROR]: 		Freeze-1.jar//demo.Plug$$Lambda/0x000000010115cc78.run(Unknown Source)
+[18:20:18 ERROR]: 		org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78)
+[18:20:18 ERROR]: 		org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474)
+[18:20:18 ERROR]: 		net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1663)
+[18:20:18 ERROR]: 		net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1531)
+[18:20:18 ERROR]: 		net.minecraft.server.MinecraftServer.runServer(MinecraftServer.java:1253)
+[18:20:18 ERROR]: 		net.minecraft.server.MinecraftServer.lambda$spin$2(MinecraftServer.java:310)
+[18:20:18 ERROR]: 		net.minecraft.server.MinecraftServer$$Lambda/0x0000000100fc5208.run(Unknown Source)
+[18:20:18 ERROR]: 		java.base@21.0.7/java.lang.Thread.runWith(Thread.java:1596)
+[18:20:18 ERROR]: 		java.base@21.0.7/java.lang.Thread.run(Thread.java:1583)
+[18:20:18 ERROR]: ------------------------------
+[18:20:18 ERROR]: Entire Thread Dump:
+[18:20:19 ERROR]: ------------------------------

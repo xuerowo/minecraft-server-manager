@@ -1,0 +1,16 @@
+Starting net.minecraft.server.Main
+[17:54:57] [ServerMain/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[17:54:59] [ServerMain/WARN]: Failed to load datapacks, can't proceed with server load. You can either fix your datapacks or reset to vanilla with --safeMode
+java.util.concurrent.ExecutionException: java.lang.IllegalStateException: No key dimensions in MapLike[{}]; No key seed in MapLike[{}]
+	at java.base/java.util.concurrent.CompletableFuture.reportGet(CompletableFuture.java:396) ~[?:?]
+	at java.base/java.util.concurrent.CompletableFuture.get(CompletableFuture.java:2073) ~[?:?]
+	at net.minecraft.server.Main.main(SourceFile:232) ~[server-1.21.8.jar:?]
+	at net.minecraft.bundler.Main.lambda$run$0(Main.java:54) ~[?:?]
+	at java.base/java.lang.Thread.run(Thread.java:1583) [?:?]
+Caused by: java.lang.IllegalStateException: No key dimensions in MapLike[{}]; No key seed in MapLike[{}]
+	at com.mojang.serialization.DataResult$Error.getOrThrow(DataResult.java:287) ~[datafixerupper-8.0.16.jar:?]
+	at com.mojang.serialization.DataResult.getOrThrow(DataResult.java:81) ~[datafixerupper-8.0.16.jar:?]
+	at fcs.a(SourceFile:136) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.Main.a(SourceFile:192) ~[server-1.21.8.jar:?]
+	at anc.a(SourceFile:51) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.Main.a(SourceFile:187) ~[server-1.21.8.jar:?]

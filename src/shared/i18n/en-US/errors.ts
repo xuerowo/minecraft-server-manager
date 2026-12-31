@@ -1,0 +1,62 @@
+import type { Messages } from '../index';
+
+export const errors: Messages['errors'] = {
+  unexpected: 'Something unexpected went wrong. {detail}',
+  cancelled: 'Cancelled.',
+  offline: 'Can’t reach {host}. Check your connection and try again.',
+  'http-status': '{host} can’t respond right now ({status}). Try again in a while.',
+  'download-corrupt': 'The download was incomplete and has been discarded. Try again.',
+  'disk-full':
+    'Not enough disk space. Free some up and try again. Your existing files were not touched.',
+  'file-locked': '“{file}” is in use by another program. Close it and try again.',
+  'permission-denied': 'Windows won’t allow writing here. {file}',
+  'server-not-found': 'Can’t find this server. Its folder may have been moved.',
+  'server-running': 'The server is still running. Stop it first.',
+  'server-not-running': 'The server isn’t running.',
+  'server-busy': 'This server is busy with another task. Wait for it to finish.',
+  'servers-active': 'Some servers are still running. Stop them all before changing folders.',
+  'name-invalid':
+    '“{name}” can’t be used as a name. Avoid \\ / : * ? " < > | and don’t end with a period.',
+  'name-taken': '“{name}” already exists. Pick another name.',
+  'eula-required': 'You need to accept the Minecraft EULA before starting.',
+  'port-in-use':
+    'Port {port} is in use by another program. Close it, or change the port in Settings.',
+  'port-shared': '“{owner}” is using port {port}. Stop it, or change the port in Settings.',
+  'jar-missing': 'No server jar was found in the folder.',
+  'version-unavailable': 'This version can’t be downloaded right now ({version}).',
+  'java-unavailable':
+    'No suitable Java for this server, and it can’t be downloaded automatically. Choose a java.exe under “Launch and Java” in Settings.',
+  'java-download-failed': 'Downloading Java {major} failed. Check your connection and try again.',
+  'start-timeout':
+    'The server took too long to get ready. Open the console to see where it stopped.',
+  'launch-script-invalid':
+    'Can’t read this part of {file}: {detail}. Save the launch settings again.',
+  'memory-invalid':
+    'The memory setting is invalid. The minimum can’t exceed the maximum, or what this PC has.',
+  'world-not-found': 'Can’t find the world “{name}”.',
+  'world-newer-than-server':
+    'This world was saved by a newer version ({world}). Opening it with {server} would damage it, so the server was not started. Switch the server to the same version or newer to play.',
+  'downgrade-refused': 'Can’t go from {from} back to {to}. Older versions damage the world.',
+  'kind-change-refused': 'Can’t switch directly from {from} to {to}.',
+  'trash-failed': 'Couldn’t move it to the Recycle Bin. It may be in use. Nothing was deleted.',
+  'trial-run-failed':
+    'The new version failed its test run, so the previous one is back and your world is unchanged. Cause: {cause}',
+  'mods-unsupported': 'This kind of server can’t use mods or plugins.',
+  'world-in-use': '“{name}” is the active world and can’t be deleted.',
+  'archive-unsafe': 'This archive contains an unsafe path ({file}) and was not extracted.',
+  'archive-no-world':
+    'There’s no Minecraft Java Edition world in here. A world folder contains level.dat.',
+  'archive-corrupt': 'The archive is damaged. Download it again and retry.',
+  'backup-incomplete':
+    'Some files couldn’t be backed up, so this backup was discarded. Your world is unchanged.',
+  'backup-not-found': 'Can’t find this backup. It may have been moved.',
+  'backup-corrupt': 'This backup is damaged and can’t be restored. Try another one.',
+  'restore-rolled-back': 'The restore didn’t finish. Everything is back to how it was.',
+  'save-timeout': 'The server didn’t confirm saving in time, so this backup was cancelled.',
+  'property-invalid': '“{value}” isn’t valid for {key}.',
+  'player-not-found': 'No Minecraft account is named “{name}”. Check the spelling.',
+  'player-lookup-failed': 'Can’t reach Mojang to look up “{name}”. Try again in a while.',
+  'list-corrupt':
+    '{file} is damaged. It was left alone so no entries are lost. Restore the player lists from a backup, or fix the file by hand.',
+  'directory-unavailable': 'Can’t open this folder: {path}',
+};

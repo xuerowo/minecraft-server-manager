@@ -212,6 +212,7 @@ export interface BackupInfo {
   includesConfig: boolean;
   legacy: boolean;
   expires: boolean;
+  damaged?: boolean;
 }
 
 export interface BackupUsage {
@@ -322,7 +323,6 @@ export interface Reachability {
   verdict: ReachabilityVerdict;
   checkedAt: number;
   publicAddress?: string;
-  latency?: number;
 }
 
 export type PortMappingState = 'off' | 'opening' | 'open' | 'no-router' | 'refused' | 'conflict';
@@ -333,7 +333,14 @@ export interface NetworkStatus {
   mapping: PortMappingState;
   whitelistEnabled: boolean;
   onlineMode: boolean;
-  tunnelInstalled: boolean;
+  allowCheck: boolean;
+  tunnel: TunnelStatus;
+}
+
+export interface TunnelStatus {
+  installed: boolean;
+  running: boolean;
+  address?: string;
 }
 
 export type ModProject = 'mod' | 'plugin' | 'datapack';
@@ -415,3 +422,19 @@ export type UpdateState =
   | { state: 'idle' | 'checking' | 'current' | 'unavailable' }
   | { state: 'available' | 'ready'; version: string }
   | { state: 'downloading'; version: string; fraction: number };
+
+export interface PropertyValues {
+  values: Record<string, string>;
+  version: string;
+}
+
+export interface LaunchInfo {
+  settings: LaunchSettings;
+  java: JavaStatus;
+}
+
+export type PlanBlockerReason = 'no-version' | 'client-only' | 'incompatible';
+
+export interface ModPlanSummary extends ModPlan {
+  blockers: { title: string; reason: PlanBlockerReason; with?: string }[];
+}

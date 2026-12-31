@@ -1,0 +1,21 @@
+Installing Fabric Loader 0.20.1(1.21.8) on the server
+Generating server launch JAR
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[18:19:32] [main/INFO]: Loading Minecraft 1.21.8 with Fabric Loader 0.20.1
+[18:19:32] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+[18:19:32] [main/WARN]: Mod resolution failed
+[18:19:32] [main/INFO]: Immediate reason: [NEG_HARD_DEP sod 1.0.0 {breaks opti @ [*]}, ROOT_FORCELOAD_SINGLE opti 3.0.0, ROOT_FORCELOAD_SINGLE sod 1.0.0]
+[18:19:32] [main/INFO]: Reason: [NEG_HARD_DEP sod 1.0.0 {breaks opti @ [*]}]
+[18:19:32] [main/INFO]: Fix: add [], remove [], replace [[sod 1.0.0] -> add:sod 1 ([(-∞,∞)])]
+[18:19:32] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+A potential solution has been determined, this may resolve your problem:
+	 - Replace mod 'Sod' (sod) 1.0.0 with any version that is compatible with:
+More details:
+	 - Mod 'Sod' (sod) 1.0.0 is incompatible with any version of mod 'Opti' (opti), yet a conflicting version is present: 3.0.0!
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:207) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:142) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66) [fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.KnotServer.main(KnotServer.java:23) [fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.server.FabricServerLauncher.main(FabricServerLauncher.java:69) [fabric-loader-0.20.1.jar:?]

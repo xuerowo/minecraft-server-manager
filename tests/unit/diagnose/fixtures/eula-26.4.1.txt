@@ -1,0 +1,21 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[17:46:18] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[17:46:22] [ServerMain/ERROR]: Failed to load properties from file: server.properties
+java.nio.file.NoSuchFileException: server.properties
+	at java.base/sun.nio.fs.WindowsException.translateToIOException(WindowsException.java:85)
+	at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(WindowsException.java:103)
+	at java.base/sun.nio.fs.WindowsException.rethrowAsIOException(WindowsException.java:108)
+	at java.base/sun.nio.fs.WindowsFileSystemProvider.newByteChannel(WindowsFileSystemProvider.java:231)
+	at java.base/java.nio.file.Files.newByteChannel(Files.java:357)
+	at java.base/java.nio.file.Files.newByteChannel(Files.java:399)
+[17:46:22] [ServerMain/WARN]: Failed to load eula.txt
+[17:46:22] [ServerMain/INFO]: You need to agree to the EULA in order to run the server. Go to eula.txt for more info.

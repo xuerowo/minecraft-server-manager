@@ -1,0 +1,9 @@
+Starting net.minecraft.server.Main
+[17:52:17] [ServerMain/ERROR]: Failed to start the minecraft server
+java.lang.IllegalArgumentException: Malformed \uxxxx encoding.
+	at java.base/java.util.Properties.loadConvert(Properties.java:663) ~[?:?]
+	at java.base/java.util.Properties.load0(Properties.java:457) ~[?:?]
+	at java.base/java.util.Properties.load(Properties.java:383) ~[?:?]
+	at arm.b(SourceFile:68) ~[server-1.21.8.jar:?]
+	at arj.a(SourceFile:143) ~[server-1.21.8.jar:?]
+	at ark.<init>(SourceFile:12) ~[server-1.21.8.jar:?]

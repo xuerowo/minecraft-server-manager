@@ -1,1 +1,1 @@
-export type NetworkErrorCode = 'upnp-not-found';
+export type NetworkErrorCode = 'port-not-closed' | 'join-address-invalid';

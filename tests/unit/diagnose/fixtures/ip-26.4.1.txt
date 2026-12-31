@@ -1,0 +1,28 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[17:52:13] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[17:52:20] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[17:52:21] [Worker-Main-17/INFO]: No existing world data, creating new world
+[17:52:22] [Worker-Main-13/INFO]: Loaded 1919 advancements
+[17:52:22] [Server thread/INFO]: Starting minecraft server version 26.4.1
+[17:52:22] [Server thread/INFO]: Loading properties
+[17:52:22] [Server thread/INFO]: Default game type: SURVIVAL
+[17:52:25] [Server thread/ERROR]: Encountered an unexpected exception
+java.net.UnknownHostException: 無法識別這台主機。 (¦øª
+	at java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Native Method)
+	at java.base/java.net.Inet6AddressImpl.lookupAllHostAddr(Inet6AddressImpl.java:52)
+	at java.base/java.net.InetAddress$PlatformResolver.lookupByName(InetAddress.java:1134)
+	at java.base/java.net.InetAddress.getAddressesFromNameService(InetAddress.java:1712)
+	at java.base/java.net.InetAddress$NameServiceAddresses.get(InetAddress.java:1060)
+	at java.base/java.net.InetAddress.getAllByName0(InetAddress.java:1702)
+[17:52:25] [Server thread/ERROR]: This crash report has been saved to: C:\servers\demo\crash-reports\crash-2026-12-31_17.52.25-server.txt
+[17:52:25] [Server thread/INFO]: Stopping server
+[17:52:25] [Server thread/INFO]: Saving worlds

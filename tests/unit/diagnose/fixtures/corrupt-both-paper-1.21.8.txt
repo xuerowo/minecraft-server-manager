@@ -1,0 +1,31 @@
+Starting org.bukkit.craftbukkit.Main
+*** Warning, you've not updated in a while! ***
+*** Please download a new build from https://papermc.io/downloads/paper ***
+2026-12-31T09:56:02.061764400Z ServerMain WARN Advanced terminal features are not available in this environment
+[17:56:02 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.7+6-LTS; Microsoft Microsoft-11369940) on Windows 11 10.0 (amd64)
+[17:56:02 INFO]: [bootstrap] Loading Paper 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) for Minecraft 1.21.8
+[17:56:04 INFO]: [PluginInitializerManager] Initializing plugins...
+[17:56:04 INFO]: [PluginInitializerManager] Initialized 0 plugins
+[17:56:05 INFO]: [ReobfServer] Remapping server...
+[17:56:15 INFO]: [ReobfServer] Done remapping server in 9747ms.
+[17:56:17 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[17:56:17 WARN]: Failed to load world data from .\world\level.dat
+java.util.zip.ZipException: Not in GZIP format
+	at java.base/java.util.zip.GZIPInputStream.readHeader(GZIPInputStream.java:176) ~[?:?]
+	at java.base/java.util.zip.GZIPInputStream.<init>(GZIPInputStream.java:79) ~[?:?]
+	at java.base/java.util.zip.GZIPInputStream.<init>(GZIPInputStream.java:91) ~[?:?]
+	at net.minecraft.nbt.NbtIo.createDecompressorStream(NbtIo.java:44) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.nbt.NbtIo.readCompressed(NbtIo.java:53) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.nbt.NbtIo.readCompressed(NbtIo.java:37) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at io.papermc.paperclip.Paperclip.lambda$main$0(Paperclip.java:42) ~[app:?]
+[17:56:17 INFO]: Attempting to use fallback
+[17:56:17 ERROR]: Failed to load world data from .\world\level.dat_old
+java.util.zip.ZipException: Not in GZIP format
+	at java.base/java.util.zip.GZIPInputStream.readHeader(GZIPInputStream.java:176) ~[?:?]
+	at java.base/java.util.zip.GZIPInputStream.<init>(GZIPInputStream.java:79) ~[?:?]
+	at java.base/java.util.zip.GZIPInputStream.<init>(GZIPInputStream.java:91) ~[?:?]
+	at net.minecraft.nbt.NbtIo.createDecompressorStream(NbtIo.java:44) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.nbt.NbtIo.readCompressed(NbtIo.java:53) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.nbt.NbtIo.readCompressed(NbtIo.java:37) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at io.papermc.paperclip.Paperclip.lambda$main$0(Paperclip.java:42) ~[app:?]
+[17:56:17 ERROR]: Failed to load world data from .\world\level.dat and .\world\level.dat_old. World files may be corrupted. Shutting down.

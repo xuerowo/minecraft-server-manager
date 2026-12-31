@@ -31,6 +31,9 @@ export default defineConfig({
     root: resolve(root, 'src/renderer'),
     resolve: { alias },
     plugins: [react()],
-    build: { rollupOptions: { input: resolve(root, 'src/renderer/index.html') } },
+    build: {
+      assetsInlineLimit: 0,
+      rollupOptions: { input: resolve(root, 'src/renderer/index.html') },
+    },
   },
 });

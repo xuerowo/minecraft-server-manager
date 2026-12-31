@@ -1,0 +1,29 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[18:19:38] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[18:19:44] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[18:19:44] [ServerMain/INFO]: Starting json RPC server on localhost:0
+[18:19:44] [ServerMain/INFO]: To use TLS for the management server, please follow these steps:
+[18:19:44] [ServerMain/INFO]: 1. Set the server property 'management-server-tls-enabled' to 'true' to enable TLS
+[18:19:44] [ServerMain/INFO]: 2. Create a keystore file of type PKCS12 containing your server certificate and private key
+[18:19:44] [ServerMain/INFO]: 3. Set the server property 'management-server-tls-keystore' to the path of your keystore file
+[18:19:44] [ServerMain/INFO]: 4. Set the keystore password via the environment variable 'MINECRAFT_MANAGEMENT_TLS_KEYSTORE_PASSWORD', or system property 'management.tls.keystore.password', or server property 'management-server-tls-keystore-password'
+[18:19:44] [ServerMain/INFO]: 5. Restart the server to apply the changes.
+[18:19:44] [ServerMain/ERROR]: Failed to start the minecraft server
+java.lang.IllegalStateException: Failed to configure TLS for the server management protocol
+	at net.minecraft.server.jsonrpc.JsonRpc.createSslContext(JsonRpc.java:57)
+	at net.minecraft.server.jsonrpc.JsonRpc.create(JsonRpc.java:39)
+	at net.minecraft.server.Main.main(Main.java:139)
+	at net.minecraft.bundler.Main.lambda$run$0(Main.java:54)
+	at java.base/java.lang.Thread.run(Thread.java:1474)
+Caused by: java.lang.IllegalArgumentException: TLS is enabled but keystore is not configured
+	at net.minecraft.server.jsonrpc.security.JsonRpcSslContextProvider.createFrom(JsonRpcSslContextProvider.java:22)
+	at net.minecraft.server.jsonrpc.JsonRpc.createSslContext(JsonRpc.java:52)

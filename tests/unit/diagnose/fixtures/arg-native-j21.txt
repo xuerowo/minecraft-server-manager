@@ -1,0 +1,6 @@
+OpenJDK 64-Bit Server VM warning: INFO: os::commit_memory(0x000001ada6000000, 128849018880, 0) failed; error='分頁檔太小，無法完成操作。' (DOS error/errno=1455)
+#
+# There is insufficient memory for the Java Runtime Environment to continue.
+# Native memory allocation (mmap) failed to map 128849018880 bytes. Error detail: G1 virtual space
+# An error report file with more information is saved as:
+# C:\servers\demo\hs_err_pid32212.log

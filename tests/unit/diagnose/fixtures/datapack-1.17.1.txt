@@ -1,0 +1,18 @@
+[17:56:23] [main/INFO]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[17:56:24] [main/INFO]: Found new data pack file/broken, loading it automatically
+[17:56:24] [main/WARN]: Ambiguity between arguments [teleport, location] and [teleport, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[17:56:24] [main/WARN]: Ambiguity between arguments [teleport, location] and [teleport, targets] with inputs: [0.1 -0.5 .9, 0 0 0]
+[17:56:24] [main/WARN]: Ambiguity between arguments [teleport, destination] and [teleport, targets] with inputs: [Player, 0123, @e, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[17:56:24] [main/WARN]: Ambiguity between arguments [teleport, targets] and [teleport, destination] with inputs: [Player, 0123, dd12be42-52a9-4a91-a8a1-11c01849e498]
+[17:56:24] [main/WARN]: Ambiguity between arguments [teleport, targets, location] and [teleport, targets, destination] with inputs: [0.1 -0.5 .9, 0 0 0]
+[17:56:24] [main/INFO]: Reloading ResourceManager: Default, broken
+[17:56:25] [Worker-Main-13/INFO]: Loaded 7 recipes
+[17:56:25] [Worker-Main-13/INFO]: Loaded 1137 advancements
+[17:56:27] [main/FATAL]: Failed to start the minecraft server
+com.google.gson.JsonParseException: Error loading registry data: Failed to parse minecraft:worldgen/biome/plains.json file: java.io.EOFException: End of input at line 1 column 13 path $.broken
+	at gx.a(SourceFile:221) ~[server.jar:?]
+	at java.util.Optional.ifPresent(Optional.java:178) ~[?:?]
+	at gx.a(SourceFile:221) ~[server.jar:?]
+	at gx.a(SourceFile:212) ~[server.jar:?]
+	at wt.a(SourceFile:57) ~[server.jar:?]
+	at wt.a(SourceFile:51) ~[server.jar:?]

@@ -1,0 +1,41 @@
+2026-12-31 18:07:21,641 main WARN Disabling terminal, you're running in an unsupported environment.
+[18:07:21] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Using primary tweak class name net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:21] [main/INFO] [FML]: Forge Mod Loader version 14.23.5.2859 for Minecraft 1.12.2 loading
+[18:07:21] [main/INFO] [FML]: Java is Java HotSpot(TM) 64-Bit Server VM, version 1.8.0_51, running on Windows 8.1:amd64:6.3, installed at C:/runtime\jre-legacy\windows-x64\jre-legacy
+[18:07:21] [main/INFO] [FML]: Searching C:\servers\demo\.\mods for mods
+[18:07:21] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLDeobfTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:21] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.relauncher.CoreModManager$FMLPluginWrapper
+[18:07:23] [main/INFO] [FML]: Found valid fingerprint for Minecraft Forge. Certificate fingerprint e3c3d50c7c986df74c645c0ac54639741c90a557
+[18:07:23] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.relauncher.CoreModManager$FMLPluginWrapper
+[18:07:23] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLDeobfTweaker
+[18:07:24] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.TerminalTweaker
+[18:07:24] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.TerminalTweaker
+[18:07:24] [main/INFO] [LaunchWrapper]: Launching wrapped minecraft {net.minecraft.server.MinecraftServer}
+[18:07:29] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.12.2
+[18:07:29] [Server thread/INFO] [FML]: MinecraftForge v14.23.5.2859 Initialized
+[18:07:29] [Server thread/INFO] [FML]: Starts to replace vanilla recipe ingredients with ore ingredients.
+[18:07:29] [Server thread/INFO] [FML]: Invalid recipe found with multiple oredict ingredients in the same ingredient...
+[18:07:29] [Server thread/INFO] [FML]: Replaced 1227 ore ingredients
+[18:07:29] [Server thread/INFO] [FML]: Config directory created successfully
+[18:07:30] [Server thread/INFO] [FML]: Searching C:\servers\demo\.\mods for mods
+[18:07:30] [Server thread/FATAL] [FML]: Found a duplicate mod dup at [.\mods\f12-DupA.jar, .\mods\f12-DupA-copy.jar]
+[18:07:30] [Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception
+net.minecraftforge.fml.common.DuplicateModsFoundException: 
+Duplicate Mods:
+	dup : C:\servers\demo\.\mods\f12-DupA.jar
+	dup : C:\servers\demo\.\mods\f12-DupA-copy.jar
+	at net.minecraftforge.fml.common.Loader.identifyDuplicates(Loader.java:466) ~[Loader.class:?]
+	at net.minecraftforge.fml.common.Loader.identifyMods(Loader.java:428) ~[Loader.class:?]
+	at net.minecraftforge.fml.common.Loader.loadMods(Loader.java:568) ~[Loader.class:?]
+	at net.minecraftforge.fml.server.FMLServerHandler.beginServerLoading(FMLServerHandler.java:98) ~[FMLServerHandler.class:?]
+	at net.minecraftforge.fml.common.FMLCommonHandler.onServerStart(FMLCommonHandler.java:333) ~[FMLCommonHandler.class:?]
+	at net.minecraft.server.dedicated.DedicatedServer.func_71197_b(DedicatedServer.java:125) ~[nz.class:?]
+[18:07:30] [Server thread/ERROR] [minecraft/MinecraftServer]: This crash report has been saved to: C:\servers\demo\.\crash-reports\crash-2026-12-31_18.07.30-server.txt
+[18:07:30] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[18:07:30] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[18:07:30] [Server thread/INFO] [FML]: The state engine was in incorrect state CONSTRUCTING and forced into state SERVER_STOPPED. Errors may have been discarded.

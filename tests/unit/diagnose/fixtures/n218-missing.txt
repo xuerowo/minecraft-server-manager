@@ -1,0 +1,112 @@
+[18:06:00] [main/INFO]: ModLauncher running: args [--launchTarget, neoforgeserver, --fml.neoForgeVersion, 21.8.57, --fml.fmlVersion, 9.0.18, --fml.mcVersion, 1.21.8, --fml.neoFormVersion, 20250717.133445, nogui]
+[18:06:00] [main/INFO]: JVM identified as Microsoft OpenJDK 64-Bit Server VM 21.0.7+6-LTS
+[18:06:00] [main/INFO]: ModLauncher 9.0 starting: java version 21.0.7 by Microsoft; OS Windows 11 arch amd64 version 10.0
+[18:06:01] [main/INFO]: ImmediateWindowProvider not loading because launch target is neoforgeserver
+[18:06:01] [main/INFO]: SpongePowered MIXIN Subsystem Version=0.8.7 Source=union:C:/servers/demo/libraries/net/fabricmc/sponge-mixin/0.15.2+mixin.0.8.7/sponge-mixin-0.15.2+mixin.0.8.7.jar%2388!/ Service=ModLauncher Env=SERVER
+[18:06:01] [main/INFO]: Found mod file "server-1.21.8-20250717.133445-srg.jar" [locator: production server provider +net.neoforged:neoforge:21.8.57:server]
+[18:06:01] [main/INFO]: Found mod file "neoforge-21.8.57-universal.jar" [locator: PathBasedLocator[name=neoforge, paths=[libraries\net\neoforged\neoforge\21.8.57\neoforge-21.8.57-universal.jar]], reader: mod manifest]
+[18:06:01] [main/INFO]: Found mod file "n-waystones-1.0.jar" [locator: {mods folder locator at C:\servers\demo\mods}, reader: mod manifest]
+[18:06:02] [main/INFO]: Found 2 dependencies adding them to mods collection
+[18:06:02] [main/INFO]: Found gamelibrary file "mixinextras-neoforge-0.5.3.jar" [parent: neoforge-21.8.57-universal.jar, locator: jarinjar, reader: mod manifest]
+[18:06:02] [main/INFO]: Found library file "net.neoforged.neoforge-coremods-21.8.57.jar" [parent: neoforge-21.8.57-universal.jar, locator: jarinjar, reader: mod manifest]
+[18:06:02] [main/INFO]: 
+     Mod List:
+		Name Version (Mod Id)
+		Minecraft 1.21.8 (minecraft)
+		NeoForge 21.8.57 (neoforge)
+		Way Stones 1.0.0 (waystones)
+[18:06:02] [main/WARN]: Mod Mod File: C:\servers\demo\mods\n-waystones-1.0.jar is using the deprecated 'lowcodefml' language loader. This warning can be fixed by simply removing the modLoader and loaderVersion settings from neoforge.mods.toml.
+[18:06:02] [main/ERROR]: Missing or unsupported mandatory dependencies:
+	Mod ID: 'balm', Requested by: 'waystones', Expected range: '[7.0,)', Actual version: '[MISSING]'
+[18:06:02] [main/INFO]: Launching target 'neoforgeserver' with arguments [nogui]
+2026-12-31T10:06:02.709690300Z main WARN Advanced terminal features are not available in this environment
+[18:06:05] [main/INFO] [MixinExtras|Service/]: Initializing MixinExtras via com.llamalad7.mixinextras.service.MixinExtrasServiceImpl(version=0.5.3).
+2026-12-31T10:06:15.187150600Z main WARN found 1 argument placeholders, but provided 2 for pattern `Error during pre-loading phase: {}`
+[18:06:15] [main/FATAL] [ne.ne.fm.ModLoader/CORE]: Error during pre-loading phase: Mod waystones requires balm 7.0 or above
+Currently, balm is not installed
+[18:06:15] [main/ERROR] [minecraft/CrashReport]: Negative index in crash report handler (0/18)
+[18:06:15] [main/FATAL] [ne.ne.ne.se.lo.ServerModLoader/]: Crash report saved to .\crash-reports\crash-2026-12-31_18.06.15-fml.txt
+---- Minecraft Crash Report ----
+// Hi. I'm Minecraft, and I'm a crashaholic.
+Time: 2026-12-31 18:06:15
+Description: Mod loading failures have occurred; consult the issue messages for more details
+net.neoforged.neoforge.logging.CrashReportExtender$ModLoadingCrashException: Mod loading has failed
+A detailed walkthrough of the error, its code path and all known details is as follows:
+---------------------------------------------------------------------------------------
+-- Mod loading issue for: waystones --
+Details:
+	Mod file: C:/servers/demo/mods/n-waystones-1.0.jar
+	Failure message: Mod waystones requires balm 7.0 or above
+		Currently, balm is not installed
+	Mod version: 1.0.0
+	Mod issues URL: <No issues URL found>
+	Exception message: <No associated exception found>
+-- System Details --
+Details:
+	Minecraft Version: 1.21.8
+	Minecraft Version ID: 1.21.8
+	Operating System: Windows 11 (amd64) version 10.0
+	Java Version: 21.0.7, Microsoft
+	Java VM Version: OpenJDK 64-Bit Server VM (mixed mode), Microsoft
+	Memory: 26541232 bytes (25 MiB) / 272629760 bytes (260 MiB) up to 2147483648 bytes (2048 MiB)
+	CPUs: 20
+	Processor Vendor: GenuineIntel
+	Processor Name: Intel(R) Core(TM) Ultra 7 265K
+	Identifier: Intel64 Family 6 Model 198 Stepping 2
+	Microarchitecture: unknown
+	Frequency (GHz): 3.88
+	Number of physical packages: 1
+	Number of physical CPUs: 20
+	Number of logical CPUs: 20
+	Graphics card #0 name: Intel(R) Graphics
+	Graphics card #0 vendor: Intel Corporation
+	Graphics card #0 VRAM (MiB): 37888.00
+	Graphics card #0 deviceId: VideoController1
+	Graphics card #0 versionInfo: 32.0.101.9033
+	Graphics card #1 name: NVIDIA GeForce RTX 5060 Ti
+	Graphics card #1 vendor: NVIDIA
+	Graphics card #1 VRAM (MiB): 16311.00
+	Graphics card #1 deviceId: VideoController2
+	Graphics card #1 versionInfo: 32.0.16.2147
+	Memory slot #0 capacity (MiB): 32768.00
+	Memory slot #0 clockSpeed (GHz): 6.00
+	Memory slot #0 type: DDR5
+	Memory slot #1 capacity (MiB): 32768.00
+	Memory slot #1 clockSpeed (GHz): 6.00
+	Memory slot #1 type: DDR5
+	Virtual memory max (MiB): 97640.88
+	Virtual memory used (MiB): 42225.13
+	Swap memory total (MiB): 32768.00
+	Swap memory used (MiB): 147.50
+	Space in storage for jna.tmpdir (MiB): <path not set>
+	Space in storage for org.lwjgl.system.SharedLibraryExtractPath (MiB): <path not set>
+	Space in storage for io.netty.native.workdir (MiB): <path not set>
+	Space in storage for java.io.tmpdir (MiB): available: 327854.75, total: 952669.00
+	Space in storage for workdir (MiB): available: 327854.75, total: 952669.00
+	JVM Flags: 1 total; -Xmx2G
+	ModLauncher: 9.0
+	ModLauncher launch target: neoforgeserver
+	ModLauncher services: 
+		sponge-mixin-0.15.2+mixin.0.8.7.jar mixin PLUGINSERVICE 
+		loader-9.0.18.jar neoforgedevdistcleaner PLUGINSERVICE 
+		loader-9.0.18.jar slf4jfixer PLUGINSERVICE 
+		loader-9.0.18.jar runtime_enum_extender PLUGINSERVICE 
+		loader-9.0.18.jar accesstransformer PLUGINSERVICE 
+		loader-9.0.18.jar mixin TRANSFORMATIONSERVICE 
+		loader-9.0.18.jar fml TRANSFORMATIONSERVICE 
+	FML Language Providers: 
+		javafml@9.0
+		minecraft@9.0
+	Mod List: 
+		server-1.21.8-20250717.133445-srg.jar             |Minecraft                     |minecraft                     |1.21.8              |Manifest: NOSIGNATURE
+		neoforge-21.8.57-universal.jar                    |NeoForge                      |neoforge                      |21.8.57             |Manifest: NOSIGNATURE
+[18:06:15] [main/ERROR] [minecraft/Main]: Failed to start the minecraft server
+net.neoforged.fml.ModLoadingException: Loading errors encountered:
+	- Mod waystones requires balm 7.0 or above
+	  Currently, balm is not installed
+	at MC-BOOTSTRAP/fml_loader@9.0.18/net.neoforged.fml.ModLoader.gatherAndInitializeMods(ModLoader.java:108) ~[loader-9.0.18.jar%2372!/:9.0] {}
+	at TRANSFORMER/neoforge@21.8.57/net.neoforged.neoforge.internal.CommonModLoader.begin(CommonModLoader.java:49) ~[neoforge-21.8.57-universal.jar%23145!/:?] {re:classloading}
+	at TRANSFORMER/neoforge@21.8.57/net.neoforged.neoforge.server.loading.ServerModLoader.load(ServerModLoader.java:29) ~[neoforge-21.8.57-universal.jar%23145!/:?] {re:classloading}
+	at TRANSFORMER/minecraft@1.21.8/net.minecraft.server.Main.main(Main.java:120) ~[server-1.21.8-20250717.133445-srg.jar%23144!/:?] {re:classloading}
+	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:103) ~[?:?] {}
+	at java.base/java.lang.reflect.Method.invoke(Method.java:580) ~[?:?] {}

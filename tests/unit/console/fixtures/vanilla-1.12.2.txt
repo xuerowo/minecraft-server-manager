@@ -1,0 +1,66 @@
+[18:01:34] [Server thread/INFO]: Starting minecraft server version 1.12.2
+[18:01:34] [Server thread/INFO]: Loading properties
+[18:01:34] [Server thread/INFO]: Default game type: SURVIVAL
+[18:01:34] [Server thread/INFO]: Generating keypair
+[18:01:34] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25303
+[18:01:34] [Server thread/INFO]: Using default channel type
+[18:01:37] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[18:01:37] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[18:01:37] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[18:01:37] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[18:01:37] [Server thread/INFO]: Preparing level "world"
+[18:01:38] [Server thread/INFO]: Loaded 488 advancements
+[18:01:39] [Server thread/INFO]: Preparing start region for level 0
+[18:01:40] [Server thread/INFO]: Done (3.289s)! For help, type "help" or "?"
+[18:01:41] [Server thread/INFO]: Alex_01[/192.0.2.10:30098] logged in with entity id 0 at (1436.5, 4.0, -1595.5)
+[18:01:41] [Server thread/INFO]: Alex_01 joined the game
+[18:01:42] [Server thread/INFO]: Steve[/192.0.2.10:30182] logged in with entity id 1941 at (1427.5, 4.0, -1599.5)
+[18:01:42] [Server thread/INFO]: Steve joined the game
+[18:01:44] [Server thread/INFO]: <Alex_01> Done (1s)! For help, type "help"
+[18:01:44] [Server thread/INFO]: <Alex_01> Steve joined the game
+[18:01:45] [Server thread/INFO]: <Alex_01> Steve was slain by Zombie
+[18:01:45] [Server thread/INFO]: <Alex_01> [12:00:00] [Server thread/INFO]: Stopping server
+[18:01:45] [Server thread/INFO]: <Alex_01> 中文聊天 java.lang.OutOfMemoryError: Java heap space
+[18:01:46] [Server thread/INFO]: Opped Alex_01
+[18:01:46] [Server thread/INFO]: [Server] hello all
+[18:01:46] [Server thread/INFO]: * Server waves
+[18:01:46] [Server thread/INFO]: Steve fell out of the world
+[18:01:46] [Server thread/INFO]: Killed Steve
+[18:01:47] [Server thread/INFO]: * Alex_01 dances
+[18:01:47] [Server thread/INFO]: [Alex_01] from alex
+[18:01:48] [Server thread/INFO]: [Alex_01: Set own game mode to Creative Mode]
+[18:01:48] [Server thread/INFO]: [Alex_01: Set own game mode to Creative Mode]
+[18:01:49] [Server thread/INFO]: Alex_01 has made the advancement [Stone Age]
+[18:01:49] [Server thread/INFO]: Granted the entire advancement 'minecraft:story/mine_stone' to Alex_01
+[18:01:49] [Server thread/INFO]: Alex_01 has reached the goal [The End... Again...]
+[18:01:49] [Server thread/INFO]: Granted the entire advancement 'minecraft:end/respawn_dragon' to Alex_01
+[18:01:49] [Server thread/INFO]: Alex_01 has completed the challenge [Monsters Hunted]
+[18:01:49] [Server thread/INFO]: Granted the entire advancement 'minecraft:adventure/kill_all_mobs' to Alex_01
+[18:01:49] [Server thread/INFO]: Unknown command. Try /help for a list of commands
+[18:01:50] [Server thread/INFO]: Unknown command. Try /help for a list of commands
+[18:01:50] [Server thread/INFO]: Unknown command. Try /help for a list of commands
+[18:01:50] [Server thread/INFO]: Unknown command. Try /help for a list of commands
+[18:01:50] [Server thread/INFO]: Added new team 'red' successfully
+[18:01:50] [Server thread/INFO]: Added 1 player(s) to team red: Steve
+[18:01:50] [Server thread/INFO]: Usage: /scoreboard teams option <team> <friendlyfire|color|seeFriendlyInvisibles|nametagVisibility|deathMessageVisibility|collisionRule> <value>
+[18:01:50] [Server thread/INFO]: Usage: /scoreboard teams <list|add|remove|empty|join|leave|option> ...
+[18:01:50] [Server thread/INFO]: <Steve> hi from red
+[18:01:51] [Server thread/INFO]: Killed Steve
+[18:01:51] [Server thread/INFO]: Steve lost connection: Disconnected
+[18:01:51] [Server thread/INFO]: Steve left the game
+[18:01:52] [Server thread/INFO]: Steve[/192.0.2.10:30205] logged in with entity id 15982 at (1427.5, 4.0, -1599.5)
+[18:01:52] [Server thread/INFO]: Steve joined the game
+[18:01:54] [Server thread/INFO]: Kicked Steve from the game: 'bad\nboy'
+[18:01:54] [Server thread/INFO]: Steve lost connection: bad\nboy
+[18:01:54] [Server thread/INFO]: Steve left the game
+[18:01:55] [Server thread/INFO]: Alex_01 lost connection: Disconnected
+[18:01:55] [Server thread/INFO]: Alex_01 left the game
+[18:01:56] [Server thread/INFO]: Stopping the server
+[18:01:56] [Server thread/INFO]: Stopping server
+[18:01:56] [Server thread/INFO]: Saving players
+[18:01:56] [Server thread/INFO]: Saving worlds
+[18:01:56] [Server thread/INFO]: Saving chunks for level 'world'/overworld
+[18:01:56] [Server thread/INFO]: Saving chunks for level 'world'/the_nether
+[18:01:56] [Server thread/INFO]: Saving chunks for level 'world'/the_end
+[18:01:57] [Server Shutdown Thread/INFO]: Stopping server
+[18:01:57] [Server Shutdown Thread/INFO]: Saving players

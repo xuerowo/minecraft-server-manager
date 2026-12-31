@@ -1,0 +1,20 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[17:56:24] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[17:56:32] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[17:56:32] [ServerMain/ERROR]: Failed to start the minecraft server
+java.io.IOException: 程序無法存取檔案，因為另一個程序已鎖定檔案的一部分。
+	at java.base/sun.nio.ch.FileDispatcherImpl.write0(Native Method)
+	at java.base/sun.nio.ch.FileDispatcherImpl.write(FileDispatcherImpl.java:74)
+	at java.base/sun.nio.ch.IOUtil.writeFromNativeBuffer(IOUtil.java:137)
+	at java.base/sun.nio.ch.IOUtil.write(IOUtil.java:81)
+	at java.base/sun.nio.ch.IOUtil.write(IOUtil.java:72)
+	at java.base/sun.nio.ch.FileChannelImpl.implWrite(FileChannelImpl.java:355)

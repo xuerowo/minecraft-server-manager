@@ -1,0 +1,21 @@
+Installing Fabric Loader 0.20.1(1.21.8) on the server
+Generating server launch JAR
+Starting net.fabricmc.loader.impl.game.minecraft.BundlerClassPathCapture
+[17:59:02] [main/INFO]: Loading Minecraft 1.21.8 with Fabric Loader 0.20.1
+[17:59:02] [main/INFO]: Fabric is preparing JARs on first launch, this may take a few seconds...
+[17:59:02] [main/WARN]: Mod resolution failed
+[17:59:02] [main/INFO]: Immediate reason: [HARD_DEP_NO_CANDIDATE waystones 1.0.0 {depends fabric-api @ [*]}, ROOT_FORCELOAD_SINGLE waystones 1.0.0]
+[17:59:02] [main/INFO]: Reason: [HARD_DEP waystones 1.0.0 {depends fabric-api @ [*]}, HARD_DEP waystones 1.0.0 {depends cloth-config @ [>=11]}]
+[17:59:02] [main/INFO]: Fix: add [add:fabric-api 1 ([(-∞,∞)]), add:cloth-config 11 ([[11,∞)])], remove [], replace []
+[17:59:02] [main/ERROR]: Incompatible mods found!
+net.fabricmc.loader.impl.FormattedException: Some of your mods are incompatible with the game or each other!
+已找到潛在解決方案，這可能會解決你的問題：
+更多資訊：
+	 - 模組 'Way Stones' (waystones) 1.0.0 需要 所有版本 fabric-api，但該版本缺失！
+	 - 模組 'Way Stones' (waystones) 1.0.0 需要 版本 11 以上（含） cloth-config，但該版本缺失！
+	at net.fabricmc.loader.impl.FormattedException.ofLocalized(FormattedException.java:51) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.FabricLoaderImpl.load(FabricLoaderImpl.java:207) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.init(Knot.java:142) ~[fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.Knot.launch(Knot.java:66) [fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.knot.KnotServer.main(KnotServer.java:23) [fabric-loader-0.20.1.jar:?]
+	at net.fabricmc.loader.impl.launch.server.FabricServerLauncher.main(FabricServerLauncher.java:69) [fabric-loader-0.20.1.jar:?]

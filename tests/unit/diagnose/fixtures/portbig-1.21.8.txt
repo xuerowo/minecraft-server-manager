@@ -1,0 +1,30 @@
+Starting net.minecraft.server.Main
+[17:52:02] [ServerMain/INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[17:52:03] [ServerMain/INFO]: No existing world data, creating new world
+[17:52:04] [ServerMain/INFO]: Loaded 1407 recipes
+[17:52:04] [ServerMain/INFO]: Loaded 1520 advancements
+[17:52:04] [Server thread/INFO]: Starting minecraft server version 1.21.8
+[17:52:04] [Server thread/INFO]: Loading properties
+[17:52:04] [Server thread/INFO]: Default game type: SURVIVAL
+[17:52:04] [Server thread/INFO]: Generating keypair
+[17:52:04] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:70000
+[17:52:04] [Server thread/INFO]: Using default channel type
+[17:52:04] [Server thread/ERROR]: Encountered an unexpected exception
+java.lang.IllegalArgumentException: port out of range:70000
+	at java.base/java.net.InetSocketAddress.checkPort(InetSocketAddress.java:153) ~[?:?]
+	at java.base/java.net.InetSocketAddress.<init>(InetSocketAddress.java:198) ~[?:?]
+	at io.netty.bootstrap.AbstractBootstrap.localAddress(AbstractBootstrap.java:169) ~[netty-transport-4.1.118.Final.jar:4.1.118.Final]
+	at ave.a(SourceFile:112) ~[server-1.21.8.jar:?]
+	at ari.e(SourceFile:152) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.MinecraftServer.y(SourceFile:672) ~[server-1.21.8.jar:?]
+[17:52:05] [Server thread/ERROR]: This crash report has been saved to: C:\servers\demo\crash-reports\crash-2026-12-31_17.52.05-server.txt
+[17:52:05] [Server thread/INFO]: Stopping server
+[17:52:05] [Server thread/INFO]: Saving worlds
+[17:52:05] [Server thread/ERROR]: Exception stopping the server
+java.lang.NullPointerException: Cannot invoke "aub.F_()" because "$$5" is null
+	at net.minecraft.server.MinecraftServer.a(SourceFile:569) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.MinecraftServer.v(SourceFile:628) ~[server-1.21.8.jar:?]
+	at ari.v(SourceFile:543) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.MinecraftServer.y(SourceFile:748) ~[server-1.21.8.jar:?]
+	at net.minecraft.server.MinecraftServer.a(SourceFile:291) ~[server-1.21.8.jar:?]
+	at java.base/java.lang.Thread.run(Thread.java:1583) [?:?]

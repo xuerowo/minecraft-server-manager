@@ -1,0 +1,115 @@
+.addresses li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  align-items: center;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.addresses li:first-child {
+  border-top: 1px solid var(--line);
+}
+
+.host {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.addresses p {
+  grid-column: 1;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.addresses button {
+  grid-area: 1 / 2 / span 2;
+}
+
+.block {
+  display: grid;
+  gap: 8px;
+}
+
+.block h3 {
+  font-size: 15.5px;
+}
+
+.line {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 11px;
+  padding: 13px 14px;
+  border-radius: 10px;
+  background: rgb(255 255 255 / 0.055);
+}
+
+.result > svg {
+  margin-top: 2px;
+  color: var(--warn);
+}
+
+.result.fine > svg {
+  color: var(--good);
+}
+
+.result p {
+  grid-column: 2;
+  color: var(--text-soft);
+}
+
+.steps {
+  display: grid;
+  gap: 14px;
+  counter-reset: step;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 4px 12px;
+  counter-increment: step;
+}
+
+.steps li::before {
+  content: counter(step);
+  display: grid;
+  place-items: center;
+  grid-row: span 3;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.12);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.steps p {
+  color: var(--text-soft);
+}
+
+.steps li > button,
+.steps li > div {
+  grid-column: 2;
+  justify-self: start;
+}
+
+.paste {
+  display: flex;
+  gap: 8px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.panel {
+  padding: 14px;
+  border-radius: 10px;
+  background: rgb(0 0 0 / 0.2);
+}

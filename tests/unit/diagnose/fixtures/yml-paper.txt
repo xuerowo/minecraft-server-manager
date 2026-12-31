@@ -1,0 +1,56 @@
+Starting org.bukkit.craftbukkit.Main
+*** Warning, you've not updated in a while! ***
+*** Please download a new build from https://papermc.io/downloads/paper ***
+2026-12-31T09:58:03.834740100Z ServerMain WARN Advanced terminal features are not available in this environment
+[17:58:04 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.7+6-LTS; Microsoft Microsoft-11369940) on Windows 11 10.0 (amd64)
+[17:58:04 INFO]: [bootstrap] Loading Paper 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) for Minecraft 1.21.8
+[17:58:06 INFO]: [PluginInitializerManager] Initializing plugins...
+[17:58:07 INFO]: [PluginInitializerManager] Initialized 0 plugins
+[17:58:08 INFO]: [ReobfServer] Remapping server...
+[17:58:14 INFO]: [ReobfServer] Done remapping server in 5979ms.
+[17:58:14 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[17:58:14 INFO]: Found new data pack file/bukkit, loading it automatically
+[17:58:14 INFO]: Found new data pack paper, loading it automatically
+[17:58:15 INFO]: No existing world data, creating new world
+[17:58:16 INFO]: Loaded 1407 recipes
+[17:58:16 INFO]: Loaded 1520 advancements
+[17:58:16 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[17:58:17 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 404.0ms
+[17:58:17 INFO]: Starting minecraft server version 1.21.8
+[17:58:17 INFO]: Loading properties
+[17:58:17 INFO]: This server is running Paper version 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) (Implementing API version 1.21.8-R0.1-SNAPSHOT)
+[17:58:17 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[17:58:17 INFO]: Server Ping Player Sample Count: 12
+[17:58:17 INFO]: Using 4 threads for Netty based IO
+[17:58:18 ERROR]: Encountered an unexpected exception
+org.spongepowered.configurate.loader.ParsingException: []: Unknown error occurred while loading
+	at org.spongepowered.configurate.loader.AbstractConfigurationLoader.load(AbstractConfigurationLoader.java:171) ~[configurate-core-4.2.0.jar:?]
+	at org.spongepowered.configurate.loader.AbstractConfigurationLoader.load(AbstractConfigurationLoader.java:69) ~[configurate-core-4.2.0.jar:?]
+	at org.spongepowered.configurate.loader.ConfigurationLoader.load(ConfigurationLoader.java:56) ~[configurate-core-4.2.0.jar:?]
+	at io.papermc.paper.configuration.Configurations.initializeGlobalConfiguration(Configurations.java:133) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at io.papermc.paper.configuration.Configurations.initializeGlobalConfiguration(Configurations.java:108) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at io.papermc.paper.configuration.PaperConfigurations.initializeGlobalConfiguration(PaperConfigurations.java:225) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+Caused by: org.spongepowered.configurate.yaml.internal.snakeyaml.parser.ParserException: while parsing a flow sequence
+ in 'reader', line 2, column 6:
+    foo: [
+         ^
+expected ',' or ']', but got <stream end>
+ in 'reader', line 3, column 5:
+    	bar
+        ^
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.parser.ParserImpl$ParseFlowSequenceEntry.produce(ParserImpl.java:772) ~[configurate-yaml-4.2.0.jar:?]
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.parser.ParserImpl.peekEvent(ParserImpl.java:161) ~[configurate-yaml-4.2.0.jar:?]
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.comments.CommentEventsCollector$1.peek(CommentEventsCollector.java:57) ~[configurate-yaml-4.2.0.jar:?]
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.comments.CommentEventsCollector$1.peek(CommentEventsCollector.java:43) ~[configurate-yaml-4.2.0.jar:?]
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.comments.CommentEventsCollector.collectEvents(CommentEventsCollector.java:136) ~[configurate-yaml-4.2.0.jar:?]
+	at org.spongepowered.configurate.yaml.internal.snakeyaml.comments.CommentEventsCollector.collectEvents(CommentEventsCollector.java:116) ~[configurate-yaml-4.2.0.jar:?]
+[17:58:18 ERROR]: This crash report has been saved to: C:\servers\demo\crash-reports\crash-2026-12-31_17.58.18-server.txt
+[17:58:18 INFO]: Stopping server
+[17:58:18 INFO]: Saving players
+[17:58:18 INFO]: Saving worlds
+[17:58:18 INFO]: ThreadedAnvilChunkStorage: All dimensions are saved
+[17:58:18 INFO]: Waiting for all RegionFile I/O tasks to complete...
+[17:58:18 INFO]: All RegionFile I/O tasks to complete
+[17:58:18 INFO]: [MoonriseCommon] Awaiting termination of worker pool for up to 60s...
+2026-12-31T09:58:18.674941400Z Log4j2-AsyncAppenderEventDispatcher-1-Async WARN Advanced terminal features are not available in this environment
+[17:58:18 INFO]: [MoonriseCommon] Awaiting termination of I/O pool for up to 60s...

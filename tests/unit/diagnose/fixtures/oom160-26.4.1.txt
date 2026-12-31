@@ -1,0 +1,29 @@
+Starting net.minecraft.server.Main
+WARNING: java.lang.foreign.SymbolLookup::libraryLookup has been called by oshi.ffm.ForeignFunctions in an unnamed module (file:C:/servers/demo/libraries/com/github/oshi/oshi-core-ffm/7.7.2/oshi-core-ffm-7.7.2.jar)
+WARNING: Use --enable-native-access=ALL-UNNAMED to avoid a warning for callers in this module
+[17:57:27] [ServerMain/WARN]: Failed to read registry string array SOFTWARE\Microsoft\Windows NT\CurrentVersion\Perflib\009\Counter
+oshi.ffm.platform.windows.Win32Exception: Win32 API call failed with error code 0x00000057 (87)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.lambda$registryGetStringArray$0(Advapi32UtilFFM.java:378)
+	at oshi.ffm.ForeignFunctions.callInArenaOrDefault(ForeignFunctions.java:203)
+	at oshi.ffm.util.platform.windows.Advapi32UtilFFM.registryGetStringArray(Advapi32UtilFFM.java:374)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.mapCounterIndicesFromRegistry(HkeyPerformanceDataUtilFFM.java:181)
+	at oshi.driver.windows.registry.HkeyPerformanceDataUtilFFM.<clinit>(HkeyPerformanceDataUtilFFM.java:47)
+	at oshi.driver.windows.perfmon.PerfCounterQueryExecutorFFM.readPerfDataFromRegistry(PerfCounterQueryExecutorFFM.java:89)
+[17:57:32] [ServerMain/INFO]: Environment: Environment[discoveryUrl=https://discovery.minecraftservices.com/minecraft/client, name=PROD]
+[17:57:33] [Worker-Main-10/INFO]: No existing world data, creating new world
+[17:57:33] [Worker-Main-19/INFO]: Loaded 1919 advancements
+[17:57:34] [Server thread/INFO]: Starting minecraft server version 26.4.1
+[17:57:34] [Server thread/WARN]: To start the server with more ram, launch it as "java -Xmx1024M -Xms1024M -jar minecraft_server.jar"
+[17:57:34] [Server thread/INFO]: Loading properties
+[17:57:34] [Server thread/INFO]: Default game type: SURVIVAL
+[17:57:34] [Server thread/INFO]: Starting Minecraft server on 127.0.0.1:25556
+[17:57:34] [Server thread/WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[17:57:34] [Server thread/WARN]: The server will make no attempt to authenticate usernames. Beware.
+[17:57:34] [Server thread/WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[17:57:34] [Server thread/WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[17:57:34] [Server thread/INFO]: Preparing level "world"
+[17:57:34] [Server thread/INFO]: Selecting global world spawn...
+[17:57:38] [Worker-Main-16/WARN]: Failed retrieving info for group processor
+java.lang.OutOfMemoryError: Java heap space
+[17:57:38] [Worker-Main-15/WARN]: Failed retrieving info for group processor
+java.lang.OutOfMemoryError: Java heap space

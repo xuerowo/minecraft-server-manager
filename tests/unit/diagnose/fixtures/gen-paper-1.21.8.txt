@@ -1,0 +1,35 @@
+Starting org.bukkit.craftbukkit.Main
+*** Warning, you've not updated in a while! ***
+*** Please download a new build from https://papermc.io/downloads/paper ***
+2026-12-31T09:52:50.490319900Z ServerMain WARN Advanced terminal features are not available in this environment
+[17:52:50 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.7+6-LTS; Microsoft Microsoft-11369940) on Windows 11 10.0 (amd64)
+[17:52:50 INFO]: [bootstrap] Loading Paper 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) for Minecraft 1.21.8
+[17:52:52 INFO]: [PluginInitializerManager] Initializing plugins...
+[17:52:52 INFO]: [PluginInitializerManager] Initialized 0 plugins
+[17:52:53 INFO]: [ReobfServer] Remapping server...
+[17:53:02 INFO]: [ReobfServer] Done remapping server in 8408ms.
+[17:53:03 ERROR]: Failed to start the minecraft server
+java.lang.RuntimeException: Could not load invalidly configured property 'generator-settings'
+	at net.minecraft.server.dedicated.Settings.get(Settings.java:176) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.Settings.get(Settings.java:202) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.DedicatedServerProperties.<init>(DedicatedServerProperties.java:120) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.DedicatedServerProperties.fromFile(DedicatedServerProperties.java:143) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.DedicatedServerSettings.<init>(DedicatedServerSettings.java:13) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.Main.main(Main.java:117) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at io.papermc.paperclip.Paperclip.lambda$main$0(Paperclip.java:42) ~[app:?]
+Caused by: com.google.gson.JsonParseException: com.google.gson.stream.MalformedJsonException: Unterminated string at line 1 column 16 path $.layers[0].
+See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
+	at net.minecraft.util.GsonHelper.fromJson(GsonHelper.java:439) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.util.GsonHelper.parse(GsonHelper.java:477) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.util.GsonHelper.parse(GsonHelper.java:473) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.DedicatedServerProperties.lambda$new$2(DedicatedServerProperties.java:120) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.Settings.get0(Settings.java:182) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.dedicated.Settings.get(Settings.java:174) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+Caused by: com.google.gson.stream.MalformedJsonException: Unterminated string at line 1 column 16 path $.layers[0].
+See https://github.com/google/gson/blob/main/Troubleshooting.md#malformed-json
+	at com.google.gson.stream.JsonReader.syntaxError(JsonReader.java:1754) ~[gson-2.11.0.jar:?]
+	at com.google.gson.stream.JsonReader.nextQuotedValue(JsonReader.java:1120) ~[gson-2.11.0.jar:?]
+	at com.google.gson.stream.JsonReader.nextName(JsonReader.java:881) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$28.read(TypeAdapters.java:879) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$28.read(TypeAdapters.java:820) ~[gson-2.11.0.jar:?]
+	at com.google.gson.internal.bind.TypeAdapters$34$1.read(TypeAdapters.java:1144) ~[gson-2.11.0.jar:?]

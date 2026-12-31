@@ -1,0 +1,30 @@
+.row {
+  grid-template-columns: 30px minmax(130px, 1fr) auto auto 34px;
+}
+
+.face {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  color: var(--ground);
+  background: var(--tint);
+  font-weight: 700;
+}
+
+.toggle {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  color: var(--text-soft);
+  font-size: 13px;
+}
+
+.search {
+  max-width: 230px;
+}
+
+.ip {
+  grid-template-columns: 1fr auto;
+}

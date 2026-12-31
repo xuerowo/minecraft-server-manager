@@ -1,0 +1,31 @@
+import type { Reachability } from '@shared/types';
+import { createPortMapper } from './port-mapper';
+import {
+  checkReachability as evaluateReachability,
+  createReachabilityProbes,
+  type ReachabilityRequest,
+} from './reachability';
+
+export { listAddresses } from './interfaces';
+export { parseJoinAddress, queryJoinAddress, type JoinAddress } from './join-address';
+export { queryStatus, type ServerStatus } from './status';
+export {
+  detectTunnel,
+  PLAYIT_DOWNLOAD_URL,
+  PLAYIT_TUNNELS_URL,
+  type TunnelPresence,
+} from './tunnel';
+
+export const {
+  openPort,
+  closePort,
+  closeAllPorts,
+  readMapping,
+  getExternalAddress,
+  onMappingChange,
+} = createPortMapper();
+
+const probes = createReachabilityProbes(getExternalAddress);
+
+export const checkReachability = (request: ReachabilityRequest): Promise<Reachability> =>
+  evaluateReachability(request, probes);

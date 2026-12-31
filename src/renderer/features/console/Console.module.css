@@ -1,0 +1,166 @@
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 160px;
+  max-width: 320px;
+}
+
+.search svg {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  color: var(--text-dim);
+}
+
+.search input {
+  padding-left: 34px;
+}
+
+.tools {
+  display: flex;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.log {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.scroll {
+  height: 100%;
+  overflow-y: auto;
+  border-radius: 10px;
+  background: #0a0e0b;
+  user-select: text;
+}
+
+.lines {
+  position: relative;
+  width: 100%;
+}
+
+.line {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 12px;
+  padding: 2px 16px;
+  color: var(--text-soft);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.line time {
+  color: #6d786c;
+  font-size: 12.5px;
+  line-height: 1.75;
+  user-select: none;
+}
+
+.text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.raw {
+  grid-template-columns: 1fr;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.chat {
+  color: var(--text);
+}
+
+.player {
+  color: #8fd0e8;
+}
+
+.chat b {
+  color: #8fd0e8;
+  font-weight: 600;
+}
+
+.command {
+  color: var(--accent);
+}
+
+.ready {
+  color: var(--good);
+}
+
+.warnLine {
+  color: var(--warn);
+  background: rgb(242 192 99 / 0.07);
+}
+
+.errorLine {
+  color: var(--danger);
+  background: rgb(255 141 124 / 0.09);
+}
+
+.fold {
+  margin-left: 10px;
+  color: var(--text-dim);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.fold:hover {
+  color: var(--text);
+}
+
+.trace {
+  color: var(--text-dim);
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 12.5px;
+}
+
+.blank {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--text-dim);
+  pointer-events: none;
+}
+
+.jump {
+  position: absolute;
+  right: 22px;
+  bottom: 14px;
+}
+
+.prompt {
+  position: relative;
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.prompt > svg {
+  position: absolute;
+  top: 14px;
+  left: 13px;
+  color: var(--text-dim);
+}
+
+.prompt input {
+  height: 44px;
+  padding-left: 38px;
+  font-family: 'Cascadia Mono', Consolas, 'Noto Sans TC Variable', monospace;
+}
+
+.prompt button {
+  height: 44px;
+}

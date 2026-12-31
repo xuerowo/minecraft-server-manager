@@ -1,0 +1,67 @@
+Starting org.bukkit.craftbukkit.Main
+*** Warning, you've not updated in a while! ***
+*** Please download a new build from https://papermc.io/downloads/paper ***
+2026-12-31T10:01:07.927804300Z ServerMain WARN Advanced terminal features are not available in this environment
+[18:01:08 INFO]: [bootstrap] Running Java 21 (OpenJDK 64-Bit Server VM 21.0.7+6-LTS; Microsoft Microsoft-11369940) on Windows 11 10.0 (amd64)
+[18:01:08 INFO]: [bootstrap] Loading Paper 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) for Minecraft 1.21.8
+[18:01:09 INFO]: [PluginInitializerManager] Initializing plugins...
+[18:01:10 INFO]: [ReobfServer] Remapping server...
+[18:01:16 INFO]: [ReobfServer] Done remapping server in 5968ms.
+[18:01:16 INFO]: [PluginRemapper] Remapping plugin 'plugins\Oom-1.jar'...
+[18:01:16 INFO]: [PluginRemapper] Done remapping plugin 'plugins\Oom-1.jar' in 112ms.
+[18:01:17 INFO]: [PluginInitializerManager] Initialized 1 plugin
+[18:01:17 INFO]: [PluginInitializerManager] Bukkit plugins (1):
+ - Oom (1.2.3)
+[18:01:23 INFO]: Environment: Environment[sessionHost=https://sessionserver.mojang.com, servicesHost=https://api.minecraftservices.com, name=PROD]
+[18:01:23 INFO]: Found new data pack file/bukkit, loading it automatically
+[18:01:23 INFO]: Found new data pack paper, loading it automatically
+[18:01:24 INFO]: No existing world data, creating new world
+[18:01:28 INFO]: Loaded 1407 recipes
+[18:01:28 INFO]: Loaded 1520 advancements
+[18:01:28 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Initialising converters for DataConverter...
+[18:01:29 INFO]: [ca.spottedleaf.dataconverter.minecraft.datatypes.MCTypeRegistry] Finished initialising converters for DataConverter in 352.9ms
+[18:01:29 INFO]: Starting minecraft server version 1.21.8
+[18:01:29 INFO]: Loading properties
+[18:01:29 INFO]: This server is running Paper version 1.21.8-60-main@29c8822 (2025-09-06T21:49:13Z) (Implementing API version 1.21.8-R0.1-SNAPSHOT)
+[18:01:29 INFO]: [spark] This server bundles the spark profiler. For more information please visit https://docs.papermc.io/paper/profiling
+[18:01:29 INFO]: Server Ping Player Sample Count: 12
+[18:01:29 INFO]: Using 4 threads for Netty based IO
+[18:01:30 INFO]: [MoonriseCommon] Paper is using 5 worker threads, 1 I/O threads
+[18:01:30 INFO]: [ChunkTaskScheduler] Chunk system is using population gen parallelism: true
+[18:01:31 INFO]: Default game type: SURVIVAL
+[18:01:31 INFO]: Generating keypair
+[18:01:31 INFO]: Starting Minecraft server on 127.0.0.1:25431
+[18:01:31 INFO]: Using default channel type
+[18:01:31 INFO]: Paper: Using Java compression from Velocity.
+[18:01:31 INFO]: Paper: Using Java cipher from Velocity.
+[18:01:31 INFO]: [Oom] Loading server plugin Oom v1.2.3
+[18:01:31 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[18:01:31 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[18:01:31 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[18:01:31 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[18:01:31 INFO]: Preparing level "world"
+[18:01:44 INFO]: Preparing start region for dimension minecraft:overworld
+[18:01:47 INFO]: Time elapsed: 2455 ms
+[18:01:47 INFO]: Preparing start region for dimension minecraft:the_nether
+[18:01:47 INFO]: Time elapsed: 715 ms
+[18:01:47 INFO]: Preparing start region for dimension minecraft:the_end
+[18:01:48 INFO]: Time elapsed: 153 ms
+[18:01:48 INFO]: [Oom] Enabling Oom v1.2.3
+[18:01:48 INFO]: [spark] Starting background profiler...
+[18:01:48 INFO]: [spark] The async-profiler engine is not supported for your os/arch (windows11/amd64), so the built-in Java engine will be used instead.
+[18:01:48 INFO]: Done preparing level "world" (16.424s)
+[18:01:48 INFO]: Running delayed init tasks
+[18:01:48 INFO]: Done (41.336s)! For help, type "help"
+[18:01:48 INFO]: *************************************************************************************
+[18:01:48 INFO]: This is the first time you're starting this server.
+[18:01:48 INFO]: It's recommended you read our 'Getting Started' documentation for guidance.
+[18:01:48 INFO]: View this and more helpful information here: https://docs.papermc.io/paper/next-steps
+[18:01:48 INFO]: *************************************************************************************
+[18:01:50 WARN]: [Oom] Task #2 for Oom v1.2.3 generated an exception
+java.lang.OutOfMemoryError: Java heap space
+	at Oom-1.jar/demo.Plug.lambda$onEnable$0(Plug.java:3) ~[Oom-1.jar:?]
+	at Oom-1.jar/demo.Plug$$Lambda/0x0000000101159478.run(Unknown Source) ~[Oom-1.jar:?]
+	at org.bukkit.craftbukkit.scheduler.CraftTask.run(CraftTask.java:78) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at org.bukkit.craftbukkit.scheduler.CraftScheduler.mainThreadHeartbeat(CraftScheduler.java:474) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.MinecraftServer.tickChildren(MinecraftServer.java:1663) ~[paper-1.21.8.jar:1.21.8-60-29c8822]
+	at net.minecraft.server.MinecraftServer.tickServer(MinecraftServer.java:1531) ~[paper-1.21.8.jar:1.21.8-60-29c8822]

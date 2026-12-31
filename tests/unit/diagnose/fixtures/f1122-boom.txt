@@ -1,0 +1,51 @@
+2026-12-31 18:07:22,074 main WARN Disabling terminal, you're running in an unsupported environment.
+[18:07:22] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Using primary tweak class name net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLServerTweaker
+[18:07:22] [main/INFO] [FML]: Forge Mod Loader version 14.23.5.2859 for Minecraft 1.12.2 loading
+[18:07:22] [main/INFO] [FML]: Java is Java HotSpot(TM) 64-Bit Server VM, version 1.8.0_51, running on Windows 8.1:amd64:6.3, installed at C:/runtime\jre-legacy\windows-x64\jre-legacy
+[18:07:22] [main/INFO] [FML]: Searching C:\servers\demo\.\mods for mods
+[18:07:22] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.FMLDeobfTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLInjectionAndSortingTweaker
+[18:07:22] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.relauncher.CoreModManager$FMLPluginWrapper
+[18:07:24] [main/INFO] [FML]: Found valid fingerprint for Minecraft Forge. Certificate fingerprint e3c3d50c7c986df74c645c0ac54639741c90a557
+[18:07:24] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.relauncher.CoreModManager$FMLPluginWrapper
+[18:07:24] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.FMLDeobfTweaker
+[18:07:24] [main/INFO] [LaunchWrapper]: Loading tweak class name net.minecraftforge.fml.common.launcher.TerminalTweaker
+[18:07:24] [main/INFO] [LaunchWrapper]: Calling tweak class net.minecraftforge.fml.common.launcher.TerminalTweaker
+[18:07:25] [main/INFO] [LaunchWrapper]: Launching wrapped minecraft {net.minecraft.server.MinecraftServer}
+[18:07:31] [Server thread/INFO] [minecraft/DedicatedServer]: Starting minecraft server version 1.12.2
+[18:07:31] [Server thread/INFO] [FML]: MinecraftForge v14.23.5.2859 Initialized
+[18:07:31] [Server thread/INFO] [FML]: Starts to replace vanilla recipe ingredients with ore ingredients.
+[18:07:31] [Server thread/INFO] [FML]: Invalid recipe found with multiple oredict ingredients in the same ingredient...
+[18:07:31] [Server thread/INFO] [FML]: Replaced 1227 ore ingredients
+[18:07:31] [Server thread/INFO] [FML]: Config directory created successfully
+[18:07:32] [Server thread/INFO] [FML]: Searching C:\servers\demo\.\mods for mods
+[18:07:32] [Server thread/INFO] [FML]: Forge Mod Loader has identified 5 mods to load
+[18:07:32] [Server thread/WARN] [FML]: Missing English translation for FML: assets/fml/lang/en_us.lang
+[18:07:32] [Server thread/WARN] [FML]: Missing English translation for boommod: assets/boommod/lang/en_us.lang
+[18:07:33] [Server thread/INFO] [FML]: Attempting connection with missing mods [minecraft, mcp, FML, forge, boommod] at CLIENT
+[18:07:33] [Server thread/INFO] [FML]: Attempting connection with missing mods [minecraft, mcp, FML, forge, boommod] at SERVER
+[18:07:33] [Server thread/ERROR] [minecraft/MinecraftServer]: Encountered an unexpected exception
+net.minecraftforge.fml.common.LoaderException: boommod Failed to load new mod instance.
+	at net.minecraftforge.fml.common.FMLModContainer.constructMod(FMLModContainer.java:604) ~[forge-1.12.2-14.23.5.2859.jar:?]
+	at sun.reflect.NativeMethodAccessorImpl.invoke0(Native Method) ~[?:1.8.0_51]
+	at sun.reflect.NativeMethodAccessorImpl.invoke(NativeMethodAccessorImpl.java:62) ~[?:1.8.0_51]
+	at sun.reflect.DelegatingMethodAccessorImpl.invoke(DelegatingMethodAccessorImpl.java:43) ~[?:1.8.0_51]
+	at java.lang.reflect.Method.invoke(Method.java:497) ~[?:1.8.0_51]
+	at com.google.common.eventbus.Subscriber.invokeSubscriberMethod(Subscriber.java:91) ~[minecraft_server.1.12.2.jar:?]
+Caused by: java.lang.RuntimeException: demo failure
+	at demo.Boom12.<init>(Boom12.java:1) ~[Boom12.class:?]
+	at sun.reflect.NativeConstructorAccessorImpl.newInstance0(Native Method) ~[?:1.8.0_51]
+	at sun.reflect.NativeConstructorAccessorImpl.newInstance(NativeConstructorAccessorImpl.java:62) ~[?:1.8.0_51]
+	at sun.reflect.DelegatingConstructorAccessorImpl.newInstance(DelegatingConstructorAccessorImpl.java:45) ~[?:1.8.0_51]
+	at java.lang.reflect.Constructor.newInstance(Constructor.java:422) ~[?:1.8.0_51]
+	at java.lang.Class.newInstance(Class.java:442) ~[?:1.8.0_51]
+[18:07:33] [Server thread/ERROR] [minecraft/MinecraftServer]: This crash report has been saved to: C:\servers\demo\.\crash-reports\crash-2026-12-31_18.07.33-server.txt
+[18:07:33] [Server thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[18:07:33] [Server thread/INFO] [minecraft/MinecraftServer]: Saving worlds
+[18:07:33] [Server thread/INFO] [FML]: The state engine was in incorrect state PREINITIALIZATION and forced into state SERVER_STOPPED. Errors may have been discarded.
+[18:07:33] [Server Shutdown Thread/INFO] [minecraft/MinecraftServer]: Stopping server
+[18:07:33] [Server Shutdown Thread/INFO] [minecraft/MinecraftServer]: Saving worlds

@@ -1,0 +1,121 @@
+.form {
+  display: grid;
+  gap: 18px;
+  max-width: 640px;
+}
+
+.toggleRow {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toggleRow p {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.wide {
+  display: grid;
+  gap: 18px;
+}
+
+.group h3 {
+  margin: 22px 0 6px;
+  font-size: 15.5px;
+}
+
+.property {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 260px;
+  gap: 6px 24px;
+  align-items: center;
+  padding: 11px 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.property b {
+  font-weight: 570;
+}
+
+.property code {
+  margin-left: 8px;
+  color: var(--text-dim);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.property p {
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.control {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.control > input,
+.control > button[role='combobox'] {
+  flex: 1;
+  min-width: 0;
+}
+
+.changed b::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: 2px;
+}
+
+.saveBar {
+  position: sticky;
+  z-index: 3;
+  bottom: -28px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  max-width: 1080px;
+  margin-top: 16px;
+  padding: 11px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow: 0 12px 34px rgb(0 0 0 / 0.45);
+}
+
+.saveBar span {
+  margin-right: auto;
+}
+
+.search {
+  position: relative;
+  flex: 1 1 200px;
+  max-width: 340px;
+  margin-right: auto;
+}
+
+.search svg {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  color: var(--text-dim);
+}
+
+.search input {
+  padding-left: 34px;
+}
+
+.inlineToggle {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--text-soft);
+}

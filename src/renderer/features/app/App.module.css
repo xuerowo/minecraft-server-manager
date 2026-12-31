@@ -1,0 +1,154 @@
+.shell {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.dragbar {
+  position: absolute;
+  z-index: 4;
+  inset: 0 140px auto var(--sidebar);
+  height: var(--titlebar);
+  -webkit-app-region: drag;
+}
+
+.tabs {
+  position: absolute;
+  z-index: 6;
+  top: var(--titlebar);
+  right: 32px;
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgb(var(--veil) / 0.88);
+}
+
+.solid .tabs {
+  right: auto;
+  left: calc(var(--sidebar) + 28px);
+  background: none;
+}
+
+.tabs button {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 7px;
+  color: var(--text-soft);
+  transition: background 140ms;
+}
+
+.tabs button:hover {
+  color: var(--text);
+  background: rgb(255 255 255 / 0.08);
+}
+
+.tabs button[aria-selected='true'] {
+  color: #161d12;
+  background: var(--text);
+  font-weight: 600;
+}
+
+.welcome {
+  position: absolute;
+  z-index: 2;
+  left: calc(var(--sidebar) + 32px);
+  bottom: 60px;
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+  max-width: 560px;
+}
+
+.welcome h1 {
+  font-size: 46px;
+  font-weight: 800;
+}
+
+.welcome p {
+  color: var(--text-soft);
+  font-size: 15.5px;
+}
+
+.curtain {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 16px;
+  background: rgb(var(--veil) / 0.93);
+  text-align: center;
+  animation: appear 200ms;
+}
+
+.curtain h2 {
+  font-size: 26px;
+}
+
+.curtain ul {
+  display: grid;
+  gap: 4px;
+  color: var(--text-soft);
+}
+
+.about {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  align-items: center;
+  color: var(--text-dim);
+  font-size: 13px;
+}
+
+.about > span {
+  margin-right: auto;
+}
+
+.path {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px;
+}
+
+.path output {
+  overflow: hidden;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  background: rgb(0 0 0 / 0.24);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+
+.setting {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.group {
+  display: grid;
+  gap: 12px;
+}
+
+.orphan {
+  grid-template-columns: 1fr auto auto;
+}
+
+.creating {
+  position: absolute;
+  z-index: 30;
+  bottom: 20px;
+  left: 50%;
+  width: min(560px, 60vw);
+  padding: 14px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--raised-2);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.55);
+  translate: -50% 0;
+  animation: rise 200ms var(--ease);
+}

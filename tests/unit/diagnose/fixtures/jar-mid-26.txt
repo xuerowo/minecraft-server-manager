@@ -1,0 +1,10 @@
+java.util.zip.ZipException: invalid stored block lengths
+	at java.base/java.util.zip.InflaterInputStream.read(InflaterInputStream.java:214)
+	at java.base/java.io.FilterInputStream.read(FilterInputStream.java:119)
+	at java.base/java.io.InputStream.transferTo(InputStream.java:795)
+	at java.base/java.nio.file.Files.copy(Files.java:2864)
+	at net.minecraft.bundler.Main.extractJar(Main.java:110)
+	at net.minecraft.bundler.Main.checkAndExtractJar(Main.java:100)
+	at net.minecraft.bundler.Main.readAndExtractDir(Main.java:92)
+	at net.minecraft.bundler.Main.run(Main.java:39)
+Failed to extract server libraries, exiting

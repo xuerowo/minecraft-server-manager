@@ -1,0 +1,103 @@
+Patching vanilla jar...
+System Info: Java 16 (OpenJDK 64-Bit Server VM 16.0.1+9) Host: Windows 10 10.0 (amd64)
+2026-12-31 18:01:55,426 main WARN Advanced terminal features are not available in this environment
+[18:01:59 ERROR]: No key layers in MapLike[{}]; No key structures in MapLike[{}]
+[18:01:59 INFO]: Environment: authHost='https://authserver.mojang.com', accountsHost='https://api.mojang.com', sessionHost='https://sessionserver.mojang.com', servicesHost='https://api.minecraftservices.com', name='PROD'
+[18:02:00 INFO]: Found new data pack file/bukkit, loading it automatically
+[18:02:00 INFO]: Reloading ResourceManager: Default, bukkit
+[18:02:01 INFO]: Loaded 7 recipes
+[18:02:02 INFO]: Starting minecraft server version 1.16.5
+[18:02:02 INFO]: Loading properties
+[18:02:03 INFO]: This server is running Paper version git-Paper-794 (MC: 1.16.5) (Implementing API version 1.16.5-R0.1-SNAPSHOT)
+[18:02:03 INFO]: Debug logging is disabled
+[18:02:03 INFO]: Server Ping Player Sample Count: 12
+[18:02:03 INFO]: Using 4 threads for Netty based IO
+[18:02:03 INFO]: Default game type: SURVIVAL
+[18:02:03 INFO]: Generating keypair
+[18:02:03 INFO]: Starting Minecraft server on 127.0.0.1:25305
+[18:02:03 INFO]: Using default channel type
+[18:02:03 WARN]: **** SERVER IS RUNNING IN OFFLINE/INSECURE MODE!
+[18:02:03 WARN]: The server will make no attempt to authenticate usernames. Beware.
+[18:02:03 WARN]: While this makes the game possible to play without internet access, it also opens up the ability for hackers to connect with any username they choose.
+[18:02:03 WARN]: To change this, set "online-mode" to "true" in the server.properties file.
+[18:02:03 INFO]: Preparing level "world"
+[18:02:04 WARN]: Unable to find spawn biome
+[18:02:06 WARN]: Unable to find spawn biome
+[18:02:06 INFO]: Preparing start region for dimension minecraft:overworld
+[18:02:06 INFO]: Time elapsed: 103 ms
+[18:02:06 INFO]: Preparing start region for dimension minecraft:the_nether
+[18:02:06 INFO]: Preparing spawn area: 1%
+[18:02:06 INFO]: Time elapsed: 29 ms
+[18:02:06 INFO]: Preparing start region for dimension minecraft:the_end
+[18:02:07 INFO]: Time elapsed: 40 ms
+[18:02:07 INFO]: Running delayed init tasks
+[18:02:07 INFO]: Done (4.067s)! For help, type "help"
+[18:02:07 INFO]: Timings Reset
+[18:02:08 INFO]: UUID of player Alex_01 is a818c0db-482a-3778-81ff-d3df54c7a926
+[18:02:08 INFO]: Alex_01 joined the game
+[18:02:08 INFO]: Alex_01[/192.0.2.10:46256] logged in with entity id 13 at ([world]-113.5, 4.0, 183.5)
+[18:02:09 INFO]: UUID of player Steve is 5627dd98-e6be-3c21-b8a8-e92344183641
+[18:02:09 INFO]: Steve joined the game
+[18:02:09 INFO]: Steve[/192.0.2.10:46257] logged in with entity id 35 at ([world]-113.5, 4.0, 200.5)
+[18:02:11 INFO]: <Alex_01> Done (1s)! For help, type "help"
+[18:02:11 INFO]: <Alex_01> Steve joined the game
+[18:02:12 INFO]: <Alex_01> Steve was slain by Zombie
+[18:02:12 INFO]: <Alex_01> [12:00:00] [Server thread/INFO]: Stopping server
+[18:02:12 INFO]: <Alex_01> 中文聊天 java.lang.OutOfMemoryError: Java heap space
+[18:02:13 INFO]: Made Alex_01 a server operator
+[18:02:13 INFO]: [Server] hello all
+[18:02:13 INFO]: * Server waves
+[18:02:13 INFO]: Steve fell out of the world
+[18:02:13 INFO]: Killed Steve
+[18:02:14 INFO]: Alex_01 issued server command: /me dances
+[18:02:14 INFO]: * Alex_01 dances
+[18:02:14 INFO]: Alex_01 issued server command: /say from alex
+[18:02:14 INFO]: [Alex_01] from alex
+[18:02:15 INFO]: Alex_01 issued server command: /gamemode creative
+[18:02:15 INFO]: [Alex_01: Set own game mode to Creative Mode]
+[18:02:15 INFO]: Alex_01 issued server command: /gamemode 1
+[18:02:16 INFO]: Alex_01 has made the advancement [Stone Age]
+[18:02:16 INFO]: Granted the advancement [Stone Age] to Alex_01
+[18:02:16 INFO]: Alex_01 has reached the goal [The End... Again...]
+[18:02:16 INFO]: Granted the advancement [The End... Again...] to Alex_01
+[18:02:16 INFO]: Alex_01 has completed the challenge [Monsters Hunted]
+[18:02:16 INFO]: Granted the advancement [Monsters Hunted] to Alex_01
+[18:02:16 INFO]: Unknown command. Type "/help" for help.
+[18:02:16 INFO]: Created team [red]
+[18:02:16 INFO]: Added Steve to team [red]
+[18:02:16 INFO]: Team prefix set to [Red] 
+[18:02:16 INFO]: Incorrect argument for command
+[18:02:16 INFO]: ...coreboard teams add red<--[HERE]
+[18:02:16 INFO]: Incorrect argument for command
+[18:02:16 INFO]: ...coreboard teams join red Steve<--[HERE]
+[18:02:16 INFO]: Incorrect argument for command
+[18:02:16 INFO]: ...coreboard teams option red prefix [Red]<--[HERE]
+[18:02:16 INFO]: Incorrect argument for command
+[18:02:16 INFO]: ...coreboard teams modify red prefix [Red]<--[HERE]
+[18:02:17 INFO]: Killed [Red] Steve
+[18:02:17 INFO]: Steve lost connection: Disconnected
+[18:02:18 INFO]: Steve left the game
+[18:02:19 INFO]: UUID of player Steve is 5627dd98-e6be-3c21-b8a8-e92344183641
+[18:02:19 INFO]: [Red] Steve joined the game
+[18:02:19 INFO]: Steve[/192.0.2.10:23489] logged in with entity id 63 at ([world]-113.5, 4.0, 200.5)
+[18:02:20 INFO]: Steve lost connection: bad\nboy
+[18:02:20 INFO]: Steve left the game
+[18:02:20 INFO]: Kicked [Red] Steve: bad\nboy
+[18:02:21 INFO]: Alex_01 lost connection: Disconnected
+[18:02:21 INFO]: Alex_01 left the game
+[18:02:22 INFO]: Stopping the server
+[18:02:22 INFO]: Stopping server
+[18:02:22 INFO]: Saving players
+[18:02:22 INFO]: Saving worlds
+[18:02:22 INFO]: Saving chunks for level 'ServerLevel[world]'/minecraft:overworld
+[18:02:22 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[18:02:22 INFO]: Saving chunks for level 'ServerLevel[world_nether]'/minecraft:the_nether
+[18:02:22 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[18:02:22 INFO]: Saving chunks for level 'ServerLevel[world_the_end]'/minecraft:the_end
+[18:02:23 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[18:02:23 INFO]: ThreadedAnvilChunkStorage (world): All chunks are saved
+[18:02:23 INFO]: ThreadedAnvilChunkStorage (DIM-1): All chunks are saved
+[18:02:23 INFO]: ThreadedAnvilChunkStorage (DIM1): All chunks are saved
+[18:02:23 INFO]: Flushing Chunk IO
+[18:02:23 INFO]: Closing Thread Pool
+[18:02:23 INFO]: Closing Server
