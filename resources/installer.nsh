@@ -1,3 +1,14 @@
+!macro customHeader
+  !ifndef BUILD_UNINSTALLER
+    InstallDir "$TEMP\${APP_FILENAME}"
+  !endif
+!macroend
+
+!macro customInit
+  SetOutPath $TEMP
+  RMDir "$TEMP\${APP_FILENAME}"
+!macroend
+
 !macro findWorldstead _RETURN
   StrCpy ${_RETURN} 1
   ${if} ${FileExists} "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
