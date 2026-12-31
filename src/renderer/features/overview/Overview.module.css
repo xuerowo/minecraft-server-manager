@@ -93,6 +93,14 @@
   font-weight: 400;
 }
 
+.arriving {
+  animation: var(--appear) 160ms ease-out;
+}
+
+.address [data-reach='lan'] {
+  color: var(--warn);
+}
+
 .address button:first-child {
   min-width: 0;
 }

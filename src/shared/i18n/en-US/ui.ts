@@ -133,6 +133,14 @@ export const ui: Pick<Messages, UiSection> = {
     manageBackups: 'Manage backups',
     restartNeeded: 'Restart to apply new settings',
     invite: 'Let friends join',
+    reach: {
+      lan: 'Same Wi-Fi only',
+      vpn: 'For your VPN',
+      tunnel: 'Tunnel',
+      public: 'Open to the internet',
+    },
+    copiedLan:
+      'Copied. This address only works on the same Wi-Fi. For friends elsewhere, open “Let friends join”.',
     copyAddress: 'Copy address',
     copied: 'Address copied',
     cannotStart: "This server can't start right now",

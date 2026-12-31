@@ -32,6 +32,7 @@ import {
 import { recoverInterrupted } from '../mods';
 import { assertWorldName } from '../layout';
 import { isPortFree, suggestPort } from '../ports';
+import { makePropertiesPortable } from '../propertiesFile';
 import type { SessionRecord } from '../../guard/protocol';
 import type { GuardLauncher } from '../serverProcess';
 import { endProcessTree, isGuardRunning, isJavaRunning } from '../processes';
@@ -194,6 +195,7 @@ export class ServerManager extends EventEmitter<Events> {
       if (error instanceof AppError && error.code === 'launch-script-invalid') return false;
       throw error;
     });
+    await makePropertiesPortable(directory);
     if (recovered !== 'none' || moved) await server.refreshFacts();
     await this.recoverMods(directory, server.facts);
   }

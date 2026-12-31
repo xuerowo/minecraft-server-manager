@@ -20,6 +20,7 @@ import {
   cameraFromCover,
   COVER_HEIGHT,
   COVER_WIDTH,
+  between,
   coverFromCamera,
   dragged,
   gridLines,
@@ -43,6 +44,7 @@ import { PictureShelf } from './tiles';
 const KEY_STEP = 90;
 const PRELOAD_MARGIN = 256;
 const GLIDE_MS = 70;
+const RETURN_MS = 320;
 const POLLING = { delay: 0, interval: 4_000 };
 
 interface Scene {
@@ -199,6 +201,28 @@ export const Explorer = (props: {
     };
   }, []);
 
+  const [leaving, setLeaving] = useState(false);
+  const leave = useCallback(() => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (still || leaving || dimension !== 'overworld') return onClose();
+    setLeaving(true);
+    const now = glide.current;
+    cancelAnimationFrame(now.frame);
+    const from = camera;
+    const startedAt = performance.now();
+    const advance = (at: number): void => {
+      const share = Math.min(1, Math.max(0, (at - startedAt) / RETURN_MS));
+      if (share === 1) return onClose();
+      now.frame = requestAnimationFrame(advance);
+      change(scene => ({
+        ...scene,
+        gliding: true,
+        camera: between(from, cameraFromCover(view.coverCenter, scene.size), 1 - (1 - share) ** 3),
+      }));
+    };
+    now.frame = requestAnimationFrame(advance);
+  }, [leaving, dimension, camera, change, onClose, view]);
+
   const position = useCallback((event: { clientX: number; clientY: number }) => {
     const box = surface.current?.getBoundingClientRect();
     return { left: event.clientX - (box?.left ?? 0), top: event.clientY - (box?.top ?? 0) };
@@ -213,7 +237,7 @@ export const Explorer = (props: {
       move(dragged(from, to));
     };
     const escape = (event: globalThis.KeyboardEvent): void => {
-      if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+      if (event.key === 'Escape' && !event.defaultPrevented) leave();
     };
     window.addEventListener('pointermove', follow);
     window.addEventListener('keydown', escape);
@@ -221,7 +245,7 @@ export const Explorer = (props: {
       window.removeEventListener('pointermove', follow);
       window.removeEventListener('keydown', escape);
     };
-  }, [holdRef, move, onClose]);
+  }, [holdRef, move, leave]);
 
   const press = (event: PointerEvent): void => {
     if (event.button === 0) holdRef.current = { x: event.clientX, y: event.clientY };
@@ -273,6 +297,8 @@ export const Explorer = (props: {
       <div
         ref={surface}
         className={css.surface}
+        data-asleep={server.state !== 'running'}
+        data-leaving={leaving}
         tabIndex={0}
         role="application"
         aria-label={t('explore.label')}
@@ -306,7 +332,7 @@ export const Explorer = (props: {
         ))}
       </div>
       <div className={css.hud} onKeyDown={steer}>
-        <Button tone="primary" icon={X} onClick={onClose}>
+        <Button tone="primary" icon={X} onClick={leave}>
           {t('explore.leave')}
         </Button>
         <div className={classes(css.readout, 'num')}>

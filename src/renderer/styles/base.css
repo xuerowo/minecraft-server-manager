@@ -158,11 +158,3 @@ svg {
     transition-duration: 1ms !important;
   }
 }
-
-::view-transition {
-  pointer-events: none;
-}
-
-::view-transition-group(root) {
-  animation-duration: 260ms;
-}

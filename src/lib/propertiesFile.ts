@@ -1,3 +1,4 @@
+import { isUtf8 } from 'node:buffer';
 import { join } from 'node:path';
 import { readTextIfExists, writeFileAtomic } from './files';
 
@@ -10,14 +11,18 @@ const unescape = (text: string): string =>
     return { n: '\n', r: '\r', t: '\t', f: '\f' }[code] ?? code;
   });
 
+const escapeForeign = (text: string): string =>
+  text.replace(/[^\x20-\x7e]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
 const escapeValue = (text: string): string =>
-  text
-    .replace(/\\/g, '\\\\')
-    .replace(/\n/g, '\\n')
-    .replace(/\r/g, '\\r')
-    .replace(/\t/g, '\\t')
-    .replace(/^ /, '\\ ')
-    .replace(/[^\x20-\x7e]/g, char => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  escapeForeign(
+    text
+      .replace(/\\/g, '\\\\')
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')
+      .replace(/\t/g, '\\t')
+      .replace(/^ /, '\\ '),
+  );
 
 const escapeKey = (key: string): string => key.replace(/[\\ :=]/g, match => `\\${match}`);
 
@@ -45,7 +50,7 @@ const parseLine = (raw: string): Line => {
 
 export class PropertiesFile {
   private constructor(
-    private readonly lines: Line[],
+    private lines: Line[],
     private readonly newline: string,
   ) {}
 
@@ -79,15 +84,36 @@ export class PropertiesFile {
     else this.lines[index] = line;
   }
 
+  makePortable(): boolean {
+    const portable = this.lines.map(line =>
+      line.kind === 'entry' && /[^\0-\x7e]/.test(line.raw)
+        ? { ...line, raw: `${escapeForeign(escapeKey(line.key))}=${escapeValue(line.value)}` }
+        : line,
+    );
+    const changed = portable.some((line, index) => line !== this.lines[index]);
+    this.lines = portable;
+    return changed;
+  }
+
   toString(): string {
     return this.lines.map(line => line.raw).join(this.newline) + this.newline;
   }
 }
 
+const decode = (text: string): string => {
+  const bytes = Buffer.from(text, 'latin1');
+  return isUtf8(bytes) ? bytes.toString('utf8') : text;
+};
+
 const fileIn = (serverDir: string): string => join(serverDir, 'server.properties');
 
 export const readProperties = async (serverDir: string): Promise<PropertiesFile> =>
-  PropertiesFile.parse((await readTextIfExists(fileIn(serverDir))) ?? '');
+  PropertiesFile.parse(decode((await readTextIfExists(fileIn(serverDir), 'latin1')) ?? ''));
+
+export const makePropertiesPortable = async (serverDir: string): Promise<void> => {
+  const file = await readProperties(serverDir);
+  if (file.makePortable()) await writeFileAtomic(fileIn(serverDir), file.toString());
+};
 
 export const updateProperties = async (
   serverDir: string,
@@ -95,5 +121,6 @@ export const updateProperties = async (
 ): Promise<void> => {
   const file = await readProperties(serverDir);
   for (const [key, value] of Object.entries(changes)) file.set(key, value);
+  file.makePortable();
   await writeFileAtomic(fileIn(serverDir), file.toString());
 };

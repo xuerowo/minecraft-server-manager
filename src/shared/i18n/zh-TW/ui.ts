@@ -118,6 +118,8 @@ export const ui = {
     manageBackups: '管理備份',
     restartNeeded: '重新啟動後套用新設定',
     invite: '讓朋友連進來',
+    reach: { lan: '限同一個 Wi-Fi', vpn: 'VPN 內可用', tunnel: '隧道', public: '外面連得到' },
+    copiedLan: '已複製。這個位址只有同一個 Wi-Fi 的人能用，外面的朋友請看「讓朋友連進來」。',
     copyAddress: '複製連線位址',
     copied: '已複製連線位址',
     cannotStart: '這台伺服器現在不能啟動',

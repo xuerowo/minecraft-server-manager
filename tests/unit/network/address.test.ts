@@ -35,5 +35,5 @@ test.each([
   ['沒測過的隧道', status(undefined, 'cgnat'), 'a.joinmc.link'],
   ['隧道測試失敗、外網也不通時用區網', status(false, 'cgnat'), '192.168.0.2:25565'],
 ])('%s', (_name, input, expected) => {
-  expect(bestAddress(input)).toBe(expected);
+  expect(bestAddress(input)?.text).toBe(expected);
 });

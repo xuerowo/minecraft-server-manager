@@ -1,3 +1,4 @@
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
@@ -446,4 +447,47 @@ test('試跑用的程序還在時，不清掉它的資料夾', async () => {
   });
   await recoverInterruptedSwap(directory);
   expect(await readdir(join(directory, META_DIR))).toEqual([]);
+});
+
+describe('備份途中檔案變動', () => {
+  test('世界檔案變了就整份重做，存下的是變動後的完整內容', async () => {
+    const { directory, subject, store } = await setup();
+    const region = join(directory, '島國 V1/region/r.0.0.mca');
+    let changed = false;
+    const path = await createBackup(store.directory, subject, 'hourly', '', {
+      onProgress: stage => {
+        if (stage !== 'compressing' || changed) return;
+        changed = true;
+        writeFileSync(region, 'changed while saving');
+      },
+    });
+    const content = await withZip(path, zip => zip.read('島國 V1/region/r.0.0.mca'));
+    expect(content?.toString()).toBe('changed while saving');
+    expect((await store.list({ id: 'a', name: '甲', key: 'key-a' })).length).toBe(1);
+  });
+
+  test('一直在變就說沒備份成，不留下前後不一致的備份', async () => {
+    const { directory, subject, store } = await setup();
+    const region = join(directory, '島國 V1/region/r.0.0.mca');
+    let count = 0;
+    await expect(
+      createBackup(store.directory, subject, 'hourly', '', {
+        onProgress: stage => {
+          if (stage === 'compressing') writeFileSync(region, `round ${count++}`);
+        },
+      }),
+    ).rejects.toMatchObject({ code: 'backup-incomplete' });
+    expect(await store.list({ id: 'a', name: '甲', key: 'key-a' })).toEqual([]);
+  });
+
+  test('一直變長的其他檔案不影響備份', async () => {
+    const { directory, subject, store } = await setup();
+    const log = join(directory, '島國 V1/growing.sqlite');
+    await writeFile(log, 'start');
+    const path = await createBackup(store.directory, subject, 'hourly', '', {
+      onProgress: () => appendFileSync(log, 'more'),
+    });
+    await withZip(path, zip => zip.verify());
+    expect(await store.list({ id: 'a', name: '甲', key: 'key-a' })).toHaveLength(1);
+  });
 });

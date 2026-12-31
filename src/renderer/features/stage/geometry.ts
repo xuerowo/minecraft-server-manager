@@ -24,6 +24,12 @@ export const cameraFromCover = (framing: Camera, size: Size): Camera => ({
   scale: framing.scale * coverFactor(size),
 });
 
+export const between = (from: Camera, to: Camera, share: number): Camera => ({
+  x: from.x + (to.x - from.x) * share,
+  z: from.z + (to.z - from.z) * share,
+  scale: from.scale * (to.scale / from.scale) ** share,
+});
+
 export const coverFromCamera = (camera: Camera, size: Size): Camera => ({
   x: Math.round(camera.x),
   z: Math.round(camera.z),

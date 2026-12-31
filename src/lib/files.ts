@@ -93,9 +93,12 @@ export const writeFileAtomic = async (
   }
 };
 
-export const readTextIfExists = async (path: string): Promise<string | null> => {
+export const readTextIfExists = async (
+  path: string,
+  encoding: 'utf8' | 'latin1' = 'utf8',
+): Promise<string | null> => {
   try {
-    return await whenUnlocked(() => readFile(path, 'utf8'));
+    return await whenUnlocked(() => readFile(path, encoding));
   } catch (error) {
     if (isMissing(error)) return null;
     throw toFileError(error, path);

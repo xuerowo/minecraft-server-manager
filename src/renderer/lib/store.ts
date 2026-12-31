@@ -158,12 +158,13 @@ const loadServer = async (id: string): Promise<void> => {
   if (loaded.has(id)) return;
   const visit = Symbol(id);
   loaded.set(id, visit);
-  void call('server.launch', { id }).then(
-    launch => {
-      if (loaded.get(id) === visit) keepAnswer('server.launch', { id }, launch);
-    },
-    () => undefined,
-  );
+  for (const name of ['server.launch', 'server.options', 'server.properties'] as const)
+    void call(name, { id }).then(
+      answer => {
+        if (loaded.get(id) === visit) keepAnswer(name, { id }, answer);
+      },
+      () => undefined,
+    );
   try {
     const [lines, events, metrics] = await Promise.all([
       call('server.console', { id }),

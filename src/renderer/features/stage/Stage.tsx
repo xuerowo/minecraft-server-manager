@@ -1,6 +1,5 @@
 import { Eye, Map as MapIcon } from 'lucide-react';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
 import { AppError } from '@shared/errors';
 import type { MapView, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
@@ -101,12 +100,8 @@ const Scenery = ({ server, exploring, onExplore }: StageProps) => {
     setMoves(list => [...(list ?? []), ...(move ? [move] : [])]);
   };
   const leave = (): void => {
-    const close = (): void => {
-      setMoves(null);
-      onExplore(false);
-    };
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) close();
-    else document.startViewTransition(() => flushSync(close));
+    setMoves(null);
+    onExplore(false);
   };
 
   if (moves && !open) setMoves(null);
@@ -208,7 +203,8 @@ export const Stage = ({ solid, ...rest }: StageProps & { solid: boolean }) => {
       <div className={css.ground}>
         <Backdrop url={server?.cover.url ?? ''} tone={tone} />
       </div>
-      {solid ? <div className={css.solid} /> : <Scenery key={server?.id} {...rest} />}
+      {solid ? <div className={css.shade} /> : <Scenery key={server?.id} {...rest} />}
+      <div className={classes(css.solid, solid && css.shown)} />
     </>
   );
 };

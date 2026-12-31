@@ -1,8 +1,7 @@
-import { createWriteStream } from 'node:fs';
-import { mkdir, rm } from 'node:fs/promises';
+import { createReadStream, createWriteStream } from 'node:fs';
+import { mkdir, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
-import type { Readable } from 'node:stream';
-import { Transform } from 'node:stream';
+import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { crc32 } from 'node:zlib';
 import yauzl from 'yauzl';
@@ -14,7 +13,10 @@ export interface ZipSource {
   absolute: string;
   name: string;
   size: number;
+  modifiedAt: number;
 }
+
+export class SourceChangedError extends Error {}
 
 export interface ZipEntry {
   name: string;
@@ -26,6 +28,7 @@ export interface ZipEntry {
 type Progress = (done: number, total: number) => void;
 
 const ALREADY_COMPRESSED = /\.(zip|jar|png|gz|mrpack|ogg)$/i;
+const MUST_STAY_STILL = /\.(mca|mcr|mcc|dat)$/i;
 const FAST_COMPRESSION = /\.(mca|mcr|mcc|dat|dat_old|nbt)$/i;
 
 const decoders = ['utf-8', 'big5', 'gb18030'].map(label => new TextDecoder(label, { fatal: true }));
@@ -243,6 +246,17 @@ export interface CreateZipOptions {
   onVerify?: Progress;
 }
 
+const readAsListed = ({ absolute, size }: ZipSource): Readable =>
+  size === 0 ? Readable.from([]) : createReadStream(absolute, { end: size - 1 });
+
+const assertUnchanged = async (sources: ZipSource[]): Promise<void> => {
+  for (const { absolute, name, size, modifiedAt } of sources) {
+    if (!MUST_STAY_STILL.test(name)) continue;
+    const now = await stat(absolute).catch(() => null);
+    if (now?.size !== size || now.mtimeMs !== modifiedAt) throw new SourceChangedError(name);
+  }
+};
+
 export const createVerifiedZip = async (
   destination: string,
   sources: ZipSource[],
@@ -255,13 +269,31 @@ export const createVerifiedZip = async (
 
   try {
     const archive = new yazl.ZipFile();
-    const failure = new Promise<never>((_resolve, reject) => archive.once('error', reject));
+    const failure = new Promise<never>((_resolve, reject) =>
+      archive.on('error', (error: Error) =>
+        reject(
+          /unexpected number of bytes/.test(error.message)
+            ? new SourceChangedError(error.message)
+            : error,
+        ),
+      ),
+    );
     for (const source of sources) {
       const compress = !ALREADY_COMPRESSED.test(source.name);
-      archive.addFile(source.absolute, source.name, {
-        compress,
-        ...(compress && FAST_COMPRESSION.test(source.name) ? { compressionLevel: 1 } : {}),
-      });
+      archive.addReadStreamLazy(
+        source.name,
+        {
+          compress,
+          size: source.size,
+          mtime: new Date(source.modifiedAt),
+          ...(compress && FAST_COMPRESSION.test(source.name) ? { compressionLevel: 1 } : {}),
+        },
+        use => {
+          const content = readAsListed(source);
+          content.on('error', error => archive.emit('error', error));
+          use(null, content);
+        },
+      );
     }
     for (const { name, content } of options.extra ?? [])
       archive.addBuffer(Buffer.from(content), name);
@@ -285,6 +317,7 @@ export const createVerifiedZip = async (
       failure,
     ]);
 
+    await assertUnchanged(sources);
     await withZip(partial, async zip => {
       const expected = new Set([
         ...sources.map(source => source.name),
@@ -300,7 +333,7 @@ export const createVerifiedZip = async (
   } catch (error) {
     await rm(partial, { force: true, maxRetries: 10, retryDelay: 100 });
     if (options.signal?.aborted) throw new AppError('cancelled');
-    if (error instanceof AppError) throw error;
+    if (error instanceof AppError || error instanceof SourceChangedError) throw error;
     throw toFileError(error, (error as NodeJS.ErrnoException).path ?? destination);
   }
 };

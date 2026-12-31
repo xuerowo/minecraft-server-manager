@@ -108,13 +108,37 @@
   width: 100%;
   height: 100%;
   display: block;
+  transition: filter 320ms ease-out;
+}
+
+.surface[data-asleep='true'] canvas {
+  @starting-style {
+    filter: brightness(0.5) saturate(0.55);
+  }
+}
+
+.surface[data-asleep='true'][data-leaving='true'] canvas {
+  filter: brightness(0.5) saturate(0.55);
+}
+
+.surface[data-leaving='true'] .marker,
+.surface[data-leaving='true'] + .hud {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
 }
 
 .solid {
   position: absolute;
   inset: 0;
   background: linear-gradient(90deg, #111713 var(--sidebar), var(--ground) var(--sidebar));
-  animation: var(--appear) 160ms ease-out;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-out;
+}
+
+.shown {
+  opacity: 1;
 }
 
 .marker {

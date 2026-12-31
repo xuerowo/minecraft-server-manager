@@ -4,6 +4,7 @@ import { addServer, ask, expect, openTab, test } from './launch';
 const SIZES = [
   { width: 860, height: 560, zoom: 1 },
   { width: 960, height: 640, zoom: 1 },
+  { width: 960, height: 640, zoom: 1.5 },
   { width: 1440, height: 960, zoom: 1.5 },
   { width: 2560, height: 1440, zoom: 1 },
 ];

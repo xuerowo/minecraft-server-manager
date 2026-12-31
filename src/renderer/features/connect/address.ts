@@ -1,16 +1,24 @@
 import type { NetworkStatus } from '@shared/types';
 
-export const bestAddress = (status: NetworkStatus | undefined): string | undefined => {
+export type Reach = 'public' | 'tunnel' | 'vpn' | 'lan';
+
+export interface BestAddress {
+  text: string;
+  reach: Reach;
+}
+
+export const bestAddress = (status: NetworkStatus | undefined): BestAddress | undefined => {
   if (!status) return undefined;
   const { tunnel, reachability } = status;
-  const ofKind = (kind: 'lan' | 'vpn' | 'public'): string[] =>
+  const ofKind = (kind: 'lan' | 'vpn' | 'public'): BestAddress[] =>
     status.addresses
       .filter(address => address.kind === kind)
-      .map(({ host, port }) => `${host}:${port}`);
-  const usableTunnel = tunnel.running && tunnel.reachable !== false ? tunnel.address : undefined;
+      .map(({ host, port }) => ({ text: `${host}:${port}`, reach: kind }));
   return [
     ...(reachability?.verdict === 'reachable' ? ofKind('public') : []),
-    ...(usableTunnel ? [usableTunnel] : []),
+    ...(tunnel.address && tunnel.running && tunnel.reachable !== false
+      ? [{ text: tunnel.address, reach: 'tunnel' as const }]
+      : []),
     ...ofKind('vpn'),
     ...ofKind('lan'),
   ][0];

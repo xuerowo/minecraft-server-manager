@@ -269,7 +269,15 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
       ) : (
         <div className={css.actions}>
           {state === 'stopped' ? (
-            <Button tone="primary" large icon={Play} busy={busy} onClick={() => void start()}>
+            <Button
+              key="start"
+              className={css.arriving}
+              tone="primary"
+              large
+              icon={Play}
+              busy={busy}
+              onClick={() => void start()}
+            >
               {t('overview.start')}
             </Button>
           ) : (
@@ -310,16 +318,26 @@ export const Overview = ({ server }: { server: ServerSummary }) => {
             <button type="button" onClick={() => openDialog({ kind: 'connect', id })}>
               <Users size={17} />
               <span>{t('overview.invite')}</span>
-              <span className={classes(css.host, 'num')} title={address}>
-                {address}
-              </span>
+              {address && (
+                <>
+                  <span className={classes(css.host, 'num')} title={address.text}>
+                    {address.text}
+                  </span>
+                  <span data-reach={address.reach}>{t(`overview.reach.${address.reach}`)}</span>
+                </>
+              )}
             </button>
             {address && (
               <button
                 type="button"
                 aria-label={t('overview.copyAddress')}
                 title={t('overview.copyAddress')}
-                onClick={() => void copyText(address, t('overview.copied'))}
+                onClick={() =>
+                  void copyText(
+                    address.text,
+                    t(address.reach === 'lan' ? 'overview.copiedLan' : 'overview.copied'),
+                  )
+                }
               >
                 <Copy size={16} />
               </button>

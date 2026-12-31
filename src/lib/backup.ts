@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { z } from 'zod';
 import { AppError } from '@shared/errors';
 import type {
@@ -33,7 +34,7 @@ import {
 import { updateProperties } from './propertiesFile';
 import { Swap } from './swap';
 import { hasOverworld } from './world/level';
-import { createVerifiedZip, withZip, type ZipReader } from './zip';
+import { createVerifiedZip, SourceChangedError, withZip, type ZipReader } from './zip';
 
 const MANIFEST_NAME = 'worldstead-backup.json';
 const RESTORE_PARTS: RestorePart[] = ['world', 'program', 'settings', 'playerLists', 'mods'];
@@ -42,6 +43,8 @@ const KEEP_RECENT = 24;
 const KEEP_HOURLY = 24;
 const KEEP_DAILY = 7;
 const KEEP_WEEKLY = 4;
+const ATTEMPTS = 3;
+const SETTLE_MS = 1_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;
 
@@ -115,7 +118,7 @@ const readLayout = (
   return { worldName, others };
 };
 
-export const createBackup = async (
+const writeBackup = async (
   backupsRoot: string,
   subject: BackupSubject,
   reason: BackupReason,
@@ -155,6 +158,7 @@ export const createBackup = async (
       absolute: join(subject.directory, file.path),
       name: file.path,
       size: file.size,
+      modifiedAt: file.modifiedAt,
     })),
     {
       extra: [{ name: MANIFEST_NAME, content: JSON.stringify(manifest, null, 2) }],
@@ -164,6 +168,18 @@ export const createBackup = async (
     },
   );
   return path;
+};
+
+export const createBackup = async (...request: Parameters<typeof writeBackup>): Promise<string> => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await writeBackup(...request);
+    } catch (error) {
+      if (!(error instanceof SourceChangedError)) throw error;
+      if (attempt === ATTEMPTS) throw new AppError('backup-incomplete', {}, { cause: error });
+      await setTimeout(SETTLE_MS);
+    }
+  }
 };
 
 const readManifest = async (zip: ZipReader): Promise<Manifest | null> => {

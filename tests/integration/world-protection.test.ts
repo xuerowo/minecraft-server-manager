@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { beforeAll, expect, test } from 'vitest';
 import { resolveServer } from '@lib/catalog';
@@ -46,4 +46,28 @@ test('世界資訊損壞或版本較新時不啟動，避免世界被覆蓋', as
   await manager.start(id);
   await running(server);
   await stop(id);
+}, 240_000);
+
+test('設定檔直接寫中文世界名稱時，舊版伺服器仍打開同一個世界', async () => {
+  const { manager, create, servers, stop } = await openWorkspace(guard);
+  const id = await create('中文世界', '1.16.5', 25729);
+  const directory = join(servers, id);
+  await manager.start(id);
+  await running(manager.get(id));
+  await stop(id);
+
+  const name = '[1.16.5]島國勇者 V1.7 - 地圖檔';
+  await rename(join(directory, 'world'), join(directory, name));
+  const properties = join(directory, 'server.properties');
+  const text = await readFile(properties, 'utf8');
+  await writeFile(
+    properties,
+    text.replace(/^level-name=.*$/m, () => `level-name=${name}`),
+  );
+  const before = (await readdir(directory)).sort();
+  await manager.start(id);
+  await running(manager.get(id));
+  await stop(id);
+  expect((await readdir(directory)).sort()).toEqual(before);
+  expect(manager.get(id).worldDirectory).toBe(join(directory, name));
 }, 240_000);

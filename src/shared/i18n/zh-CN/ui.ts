@@ -120,6 +120,8 @@ export const ui: Pick<Messages, UiSection> = {
     manageBackups: '管理备份',
     restartNeeded: '重启后应用新设置',
     invite: '让朋友连进来',
+    reach: { lan: '限同一个 Wi-Fi', vpn: 'VPN 内可用', tunnel: '隧道', public: '外面连得到' },
+    copiedLan: '已复制。这个地址只有同一个 Wi-Fi 的人能用，外面的朋友请看“让朋友连进来”。',
     copyAddress: '复制连接地址',
     copied: '已复制连接地址',
     cannotStart: '这台服务器现在不能启动',
