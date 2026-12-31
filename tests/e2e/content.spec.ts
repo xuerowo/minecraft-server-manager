@@ -104,4 +104,5 @@ test('玩家頁：有頭像就顯示，沒有的維持字母', async ({ workspac
     .poll(() => picture.evaluate(image => (image as HTMLImageElement).naturalWidth))
     .toBe(1);
   await expect(row('jeb_').locator('img')).toHaveCount(0);
+  await expect(row('jeb_').getByText('J', { exact: true })).toBeVisible();
 });

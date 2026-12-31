@@ -1,7 +1,8 @@
 import { readFile, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { composeFace, FaceStore, type Bitmap } from '@lib/faces';
+import { exists } from '@lib/files';
 import { fetchBytes } from '@lib/http';
 import { AppError } from '@shared/errors';
 import { temporaryDirectory, writeTree } from '../../helpers/temp';
@@ -61,6 +62,14 @@ test('臉部疊上帽子層，沒有帽子的地方保留原本的臉', () => {
   expect(pixel(face, 0, 1)).toEqual([10, 20, 30, 255]);
 });
 
+test('半透明的帽子會和臉混色', () => {
+  const skin = paint(64, [
+    [8, 8, 8, 8, [100, 100, 100, 255]],
+    [40, 8, 8, 8, [51, 0, 0, 51]],
+  ]);
+  expect(pixel(composeFace(skin), 0, 0)).toEqual([131, 80, 80, 255]);
+});
+
 test('舊格式的帽子層整片不透明時不算帽子，和遊戲裡一樣', () => {
   const solid = paint(32, [
     [8, 8, 8, 8, [10, 20, 30, 255]],
@@ -89,13 +98,21 @@ test('離線帳號和不是帳號編號的內容不會送出去', async () => {
   expect(calls()).toEqual([]);
 });
 
-test('連不上時先停一下，不會每位玩家都卡一次', async () => {
+test('連不上時先停一下，不會每位玩家都卡一次，恢復後又抓得到', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => void vi.useRealTimers());
   answer(() => {
     throw new AppError('offline', { host: 'sessionserver.mojang.com' });
   });
   const store = new FaceStore(await temporaryDirectory(), codec);
-  expect(await Promise.all([store.file(ALEX), store.file(NOOR)])).toEqual([null, null]);
+  expect(await store.file(ALEX)).toBeNull();
+  expect(await store.file(NOOR)).toBeNull();
   expect(calls()).toHaveLength(1);
+
+  answer(() => profile(SKIN_URL));
+  expect(await store.file(NOOR)).toBeNull();
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await store.file(NOOR)).not.toBeNull();
 });
 
 test('某位玩家的資料有問題時，不影響其他玩家', async () => {
@@ -127,4 +144,19 @@ test('過期的頭像先照用，更新失敗也不會不見', async () => {
   answer(() => profile(SKIN_URL));
   expect(await new FaceStore(directory, codec).file(ALEX)).toBe(path);
   await vi.waitFor(async () => expect((await readFile(path)).length).toBe(256));
+
+  await utimes(path, new Date(0), new Date(0));
+  answer(() => profile(null));
+  expect(await new FaceStore(directory, codec).file(ALEX)).toBe(path);
+  await vi.waitFor(async () => expect(await exists(path)).toBe(false));
+});
+
+test('某位玩家的下載很慢時，其他人不用等', async () => {
+  vi.mocked(fetchBytes).mockImplementation(url => {
+    if (url.endsWith(ALEX.replaceAll('-', ''))) return new Promise(() => undefined);
+    return Promise.resolve(url.includes('/texture/') ? Buffer.from('png') : profile(SKIN_URL));
+  });
+  const store = new FaceStore(await temporaryDirectory(), codec);
+  void store.file(ALEX);
+  expect(await store.file(NOOR)).not.toBeNull();
 });

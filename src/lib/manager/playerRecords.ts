@@ -58,7 +58,7 @@ const readLastSeen = async (
   return undefined;
 };
 
-const readOnline = async (server: ManagedServer): Promise<PlayerIdentity[]> => {
+export const readOnline = async (server: ManagedServer): Promise<PlayerIdentity[]> => {
   if (server.players.size === 0) return [];
   const logged = new Map<string, string>();
   for (const { text } of await server.history()) {

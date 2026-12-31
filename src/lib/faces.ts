@@ -1,17 +1,18 @@
-import { stat } from 'node:fs/promises';
+import { rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { AppError } from '@shared/errors';
-import { isAccountId } from '@shared/ipc';
+import { FACE_RETRY_MS, isAccountId } from '@shared/ipc';
 import { writeFileAtomic } from './files';
-import { fetchBytes } from './http';
+import { fetchBytes, type RequestOptions } from './http';
 
 const PROFILE_URL = 'https://sessionserver.mojang.com/session/minecraft/profile/';
 const TEXTURE = /^https?:\/\/(textures\.minecraft\.net\/texture\/[0-9a-f]+)$/i;
 const MAX_BYTES = 1024 * 1024;
 const KEEP_MS = 24 * 60 * 60_000;
 const ABSENT_MS = 60 * 60_000;
-const PAUSE_MS = 60_000;
+const DEADLINE_MS = 20_000;
+const LANES = 4;
 
 const FACE = 8;
 const SKIN_WIDTH = 64;
@@ -69,8 +70,8 @@ export const composeFace = (skin: Bitmap): Bitmap => {
   return { width: FACE, height: FACE, pixels: face };
 };
 
-const findSkin = async (id: string): Promise<string | null> => {
-  const answer = await fetchBytes(PROFILE_URL + id.replaceAll('-', ''), MAX_BYTES);
+const findSkin = async (id: string, options: RequestOptions): Promise<string | null> => {
+  const answer = await fetchBytes(PROFILE_URL + id.replaceAll('-', ''), MAX_BYTES, options);
   if (answer.length === 0) return null;
   const { properties } = profileSchema.parse(JSON.parse(answer.toString('utf8')));
   const encoded = properties.find(property => property.name === 'textures')?.value;
@@ -85,14 +86,17 @@ const findSkin = async (id: string): Promise<string | null> => {
 const isOutage = (error: unknown): boolean => {
   if (!(error instanceof AppError)) return false;
   const status = Number(error.params.status);
-  return error.code === 'offline' || status === 429 || status >= 500;
+  return ['offline', 'cancelled'].includes(error.code) || status === 429 || status >= 500;
 };
 
 export class FaceStore {
   private readonly pending = new Map<string, Promise<string | null>>();
   private readonly absentUntil = new Map<string, number>();
   private pausedUntil = 0;
-  private queue: Promise<unknown> = Promise.resolve();
+  private readonly lanes: Promise<unknown>[] = Array.from({ length: LANES }, () =>
+    Promise.resolve(),
+  );
+  private turn = 0;
 
   constructor(
     private readonly directory: string,
@@ -112,8 +116,9 @@ export class FaceStore {
   private refresh(id: string, path: string): Promise<string | null> {
     const known = this.pending.get(id);
     if (known) return known;
-    const work = this.queue.then(() => this.download(id, path));
-    this.queue = work;
+    const lane = this.turn++ % LANES;
+    const work = this.lanes[lane]!.then(() => this.download(id, path));
+    this.lanes[lane] = work;
     this.pending.set(id, work);
     return work.finally(() => this.pending.delete(id));
   }
@@ -121,17 +126,19 @@ export class FaceStore {
   private async download(id: string, path: string): Promise<string | null> {
     const now = Date.now();
     if (now < this.pausedUntil || now < (this.absentUntil.get(id) ?? 0)) return null;
+    const options = { signal: AbortSignal.timeout(DEADLINE_MS), redirect: 'error' } as const;
     try {
-      const skin = await findSkin(id);
+      const skin = await findSkin(id, options);
       if (skin === null) {
         this.absentUntil.set(id, now + ABSENT_MS);
+        await rm(path, { force: true });
         return null;
       }
-      const face = composeFace(this.codec.decode(await fetchBytes(skin, MAX_BYTES)));
+      const face = composeFace(this.codec.decode(await fetchBytes(skin, MAX_BYTES, options)));
       await writeFileAtomic(path, this.codec.encode(face));
       return path;
     } catch (error) {
-      if (isOutage(error)) this.pausedUntil = Date.now() + PAUSE_MS;
+      if (isOutage(error)) this.pausedUntil = Date.now() + FACE_RETRY_MS;
       else this.absentUntil.set(id, now + ABSENT_MS);
       return null;
     }

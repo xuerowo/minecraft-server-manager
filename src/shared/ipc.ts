@@ -194,7 +194,10 @@ export const coverUrl = (id: string, revision: string | number): string =>
 export const isAccountId = (uuid: string): boolean =>
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid);
 
-export const faceUrl = (uuid: string): string => `worldstead://face/${uuid.toLowerCase()}`;
+export const FACE_RETRY_MS = 60_000;
+
+export const faceUrl = (uuid: string, attempt: number): string =>
+  `worldstead://face/${uuid.toLowerCase()}?attempt=${attempt}`;
 
 export const tileUrl = (
   id: string,

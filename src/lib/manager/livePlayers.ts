@@ -3,7 +3,7 @@ import { readPlayerLists } from '../playerLists';
 import { atLeast } from '../version';
 import { readPlayerPositions } from '../world/players';
 import type { ManagedServer } from './ManagedServer';
-import { findPlayer } from './playerRecords';
+import { findPlayer, readOnline } from './playerRecords';
 
 const DIMENSIONS: Record<string, Dimension> = {
   'minecraft:overworld': 'overworld',
@@ -48,7 +48,8 @@ export const locatePlayers = async (server: ManagedServer): Promise<MapPlayer[]>
       if (found) live.push(found);
     }
   }
-  const [lists, saved] = await Promise.all([
+  const [online, lists, saved] = await Promise.all([
+    readOnline(server),
     readPlayerLists(server.directory).catch(() => null),
     readPlayerPositions(server.worldDirectory),
   ]);
@@ -58,9 +59,11 @@ export const locatePlayers = async (server: ManagedServer): Promise<MapPlayer[]>
     const name = names.get(uuid.toLowerCase());
     return name && !known.has(name) ? [{ uuid, name, x, z, dimension, live: false }] : [];
   });
-  const uuidOf = (name: string): string =>
-    server.players.get(name)?.uuid ??
-    findPlayer(lists?.players ?? [], name, server.facts.onlineMode)?.player.uuid ??
-    '';
+  const uuidOf = (name: string): string => {
+    const logged = online.find(player => player.name === name)?.uuid;
+    if (logged) return logged;
+    const listed = findPlayer(lists?.players ?? [], name, server.facts.onlineMode);
+    return listed?.certain ? listed.player.uuid : '';
+  };
   return [...live.map(player => ({ ...player, uuid: uuidOf(player.name) })), ...offline];
 };

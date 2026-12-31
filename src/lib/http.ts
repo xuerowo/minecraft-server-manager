@@ -123,6 +123,7 @@ export interface RequestOptions {
   method?: string;
   headers?: Record<string, string>;
   body?: string;
+  redirect?: 'follow' | 'error';
 }
 
 export const request = async (url: string, options: RequestOptions = {}): Promise<Response> => {
@@ -133,6 +134,7 @@ export const request = async (url: string, options: RequestOptions = {}): Promis
     headers: { 'user-agent': USER_AGENT, ...options.headers },
     ...(options.body === undefined ? {} : { body: options.body }),
     ...(options.signal ? { signal: options.signal } : {}),
+    redirect: options.redirect ?? 'follow',
   };
 
   let lastError: unknown;
@@ -162,7 +164,14 @@ export const fetchBytes = async (
   url: string,
   limit: number,
   options?: RequestOptions,
-): Promise<Buffer> => readLimited(await request(url, options), limit);
+): Promise<Buffer> => {
+  const response = await request(url, options);
+  return readLimited(response, limit).catch((error: unknown) => {
+    if (options?.signal?.aborted) throw new AppError('cancelled');
+    if (error instanceof AppError) throw error;
+    throw new AppError('offline', { host: new URL(url).host }, { cause: error });
+  });
+};
 
 export const fetchJson = async <T>(
   url: string,

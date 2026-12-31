@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { faceUrl, isAccountId } from '@shared/ipc';
+import { useEffect, useState } from 'react';
+import { FACE_RETRY_MS, faceUrl, isAccountId } from '@shared/ipc';
 import css from './Face.module.css';
 
 const tint = (name: string): string => {
@@ -8,9 +8,18 @@ const tint = (name: string): string => {
 };
 
 const Portrait = ({ uuid }: { uuid: string }) => {
+  const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!failed) return;
+    const timer = setTimeout(() => {
+      setAttempt(count => count + 1);
+      setFailed(false);
+    }, FACE_RETRY_MS);
+    return () => clearTimeout(timer);
+  }, [failed]);
   return failed ? null : (
-    <img src={faceUrl(uuid)} alt="" draggable={false} onError={() => setFailed(true)} />
+    <img src={faceUrl(uuid, attempt)} alt="" draggable={false} onError={() => setFailed(true)} />
   );
 };
 
