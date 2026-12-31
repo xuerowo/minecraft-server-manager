@@ -152,6 +152,8 @@ test('過期的頭像先照用，更新失敗也不會不見', async () => {
 });
 
 test('有人下載很慢時，其他人接著用空出來的名額；逾時只影響那個人', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  onTestFinished(() => void vi.useRealTimers());
   const deadline = new AbortController();
   vi.spyOn(AbortSignal, 'timeout').mockReturnValue(deadline.signal);
   onTestFinished(() => void vi.restoreAllMocks());
@@ -172,6 +174,11 @@ test('有人下載很慢時，其他人接著用空出來的名額；逾時只�
   deadline.abort();
   expect(await slow).toBeNull();
   expect(await store.file(NOOR)).not.toBeNull();
+
+  answer(() => profile(SKIN_URL));
+  expect(await store.file(ALEX)).toBeNull();
+  vi.setSystemTime(Date.now() + 61_000);
+  expect(await store.file(ALEX)).not.toBeNull();
 });
 
 test('官方回傳看不懂的網址時，原本的頭像留著', async () => {
@@ -183,7 +190,10 @@ test('官方回傳看不懂的網址時，原本的頭像留著', async () => {
     profile(url.endsWith(ALEX.replaceAll('-', '')) ? 'http://example.com/a' : SKIN_URL),
   );
   const store = new FaceStore(directory, codec);
-  await store.file(ALEX);
-  await store.file(NOOR);
+  for (let round = 0; round < 3; round++) {
+    await store.file(ALEX);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+  expect(calls()).toHaveLength(1);
   expect(await readFile(path, 'utf8')).toBe('old');
 });
