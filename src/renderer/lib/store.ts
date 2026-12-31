@@ -121,7 +121,7 @@ export const settleSlowStop = (id: string): void =>
 
 export const draftOf = (id: string, part: string): unknown => get().drafts[id]?.[part];
 
-const dropDrafts = (id: string): void =>
+export const dropDrafts = (id: string): void =>
   set(state => {
     const { [id]: _dropped, ...rest } = state.drafts;
     return { drafts: rest };
@@ -261,14 +261,18 @@ const forgetServer = (id: string): void => {
 };
 
 const REWRITING = ['restore', 'import', 'upgrade'];
+const REPLACING_SETTINGS = ['import', 'upgrade'];
 
 const receiveTask = (task: TaskProgress): void => {
   set(state => {
     const { [task.id]: _previous, ...rest } = state.tasks;
     return { tasks: task.state === 'active' ? { ...rest, [task.id]: task } : rest };
   });
-  if (task.state === 'done' && task.serverId && REWRITING.includes(task.kind))
-    dropDrafts(task.serverId);
+  if (task.state !== 'done' || !task.serverId) return;
+  if (REPLACING_SETTINGS.includes(task.kind)) dropDrafts(task.serverId);
+  if (!REWRITING.includes(task.kind)) return;
+  forgetAnswers(task.serverId);
+  bump(task.serverId);
 };
 
 export const connectStore = (): void => {

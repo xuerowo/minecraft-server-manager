@@ -92,13 +92,9 @@ const JAR_PREFERENCE = [
   /server/i,
 ];
 
-export const findServerJar = async (
-  serverDir: string,
-  scriptJar?: string,
-): Promise<string | null> => {
-  if (scriptJar && (await exists(join(serverDir, scriptJar)))) return scriptJar;
-  const jars = (await readdir(serverDir)).filter(
-    name => /\.jar$/i.test(name) && !/installer|buildtools/i.test(name),
+export const chooseServerJar = (names: string[]): string | null => {
+  const jars = names.filter(
+    name => /^[^/]+\.jar$/i.test(name) && !/installer|buildtools/i.test(name),
   );
   for (const pattern of JAR_PREFERENCE) {
     const found = jars.find(name => pattern.test(name));
@@ -106,6 +102,14 @@ export const findServerJar = async (
   }
   return null;
 };
+
+export const findServerJar = async (
+  serverDir: string,
+  scriptJar?: string,
+): Promise<string | null> =>
+  scriptJar && (await exists(join(serverDir, scriptJar)))
+    ? scriptJar
+    : chooseServerJar(await readdir(serverDir));
 
 const detectForgeArguments = async (serverDir: string): Promise<JarIdentity | null> => {
   const roots: [string, ServerKind][] = [

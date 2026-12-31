@@ -276,8 +276,10 @@ export const ui = {
     restoreSwitch: '會放回世界「{world}」並改用它。現在用的「{current}」會留著。',
     restoreKeepsProgram: '伺服器會維持 {current}。這份備份是 {version} 的，版本不合時不會還原。',
     restored: '已還原到 {time} 的狀態',
+    world: '世界',
+    whichWorld: '還原哪個世界',
+    withoutMods: '移除所有模組或外掛（備份當時沒有裝）',
     part: {
-      world: '世界',
       program: '伺服器程式與啟動設定，換回 {version}',
       settings: '伺服器設定',
       playerLists: '白名單、管理員和封鎖名單',

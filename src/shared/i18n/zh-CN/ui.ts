@@ -278,8 +278,10 @@ export const ui: Pick<Messages, UiSection> = {
     restoreSwitch: '会放回世界“{world}”并改用它。现在用的“{current}”会留着。',
     restoreKeepsProgram: '服务器会维持 {current}。这份备份是 {version} 的，版本不合时不会还原。',
     restored: '已还原到 {time} 的状态',
+    world: '世界',
+    whichWorld: '还原哪个世界',
+    withoutMods: '移除所有模组或插件（备份当时没有装）',
     part: {
-      world: '世界',
       program: '服务器程序与启动设置，换回 {version}',
       settings: '服务器设置',
       playerLists: '白名单、管理员和封禁名单',

@@ -1,4 +1,4 @@
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, readdir, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
@@ -37,6 +37,7 @@ const setup = async () => {
     worldName: '島國 V1',
     version: '1.20.1',
     kind: 'vanilla' as const,
+    jar: 'server.jar',
   };
   return { directory, subject, store: new BackupStore(join(root, 'backups')) };
 };
@@ -56,7 +57,16 @@ const lockExclusively = async (path: string): Promise<() => Promise<void>> => {
   return release;
 };
 
-const worldOnly = { world: true, program: false, settings: false, playerLists: false, mods: false };
+const nothing = { world: null, program: false, settings: false, playerLists: false, mods: false };
+const worldOnly = { ...nothing, world: '島國 V1' };
+
+const legacyArchive = async (root: string, files: Record<string, string>): Promise<string> => {
+  const path = join(root, 'a', 'old_2025-09-07T02-26-14-796Z.zip');
+  await mkdir(join(root, 'a'), { recursive: true });
+  const extra = Object.entries(files).map(([name, content]) => ({ name, content }));
+  await createVerifiedZip(path, [], { extra });
+  return path;
+};
 
 const code = (error: unknown): string => (error instanceof AppError ? error.code : String(error));
 
@@ -68,7 +78,7 @@ describe('備份', () => {
     expect(info).toMatchObject({
       reason: 'manual',
       note: '開打魔王前',
-      worldName: '島國 V1',
+      worlds: ['島國 V1'],
       expires: false,
     });
   });
@@ -151,28 +161,24 @@ describe('還原', () => {
       '別的世界/region/r.0.0.mca': 'new',
       'server.properties': 'level-name=別的世界\nmotd=new\n',
     });
-    await restoreBackup(path, directory, '別的世界', {
-      ...worldOnly,
-      world: false,
-      settings: true,
-    });
+    await restoreBackup(path, directory, '別的世界', { ...nothing, settings: true });
     const after = await readTree(directory);
     expect(after['別的世界/region/r.0.0.mca']).toBe('new');
     expect(after['server.properties']).toContain('motd=old');
     expect((await readProperties(directory)).get('level-name')).toBe('別的世界');
   });
 
-  test('備份之後才加的模組與名單會一起移除', async () => {
+  test('備份之後才加的模組與名單會一起移除，備份當時沒有任何模組也一樣', async () => {
     const { directory, subject, store } = await setup();
-    await writeTree(directory, { 'mods/old.jar': 'old' });
-    const path = await createBackup(store.directory, subject, 'manual');
+    const path = await createBackup(store.directory, { ...subject, kind: 'fabric' }, 'before-mods');
+    const [info] = await store.list({ id: 'a', name: '甲' });
+    expect(info).toMatchObject({ withoutMods: true });
+    expect(info?.parts).toContain('mods');
     await writeTree(directory, { 'mods/new.jar': 'x', 'whitelist.json': '[1]' });
     await restoreBackup(path, directory, '島國 V1', {
-      world: false,
-      settings: false,
+      ...nothing,
       playerLists: true,
       mods: true,
-      program: false,
     });
     const after = await readTree(directory);
     expect(after['mods/new.jar']).toBeUndefined();
@@ -188,7 +194,11 @@ describe('還原', () => {
       'paper-1.20.1.jar': 'old',
       'start.bat': script('paper-1.20.1.jar'),
     });
-    const path = await createBackup(store.directory, subject, 'before-upgrade');
+    const path = await createBackup(
+      store.directory,
+      { ...subject, jar: 'paper-1.20.1.jar' },
+      'before-upgrade',
+    );
     await rm(join(directory, 'paper-1.20.1.jar'));
     await writeTree(directory, { 'server.jar': 'new', 'start.bat': script('server.jar') });
     await restoreBackup(
@@ -388,15 +398,102 @@ describe('世界的認定', () => {
     expect((await readTree(directory))['島國 V1_nether/region/r.0.0.mca']).toBe('independent');
   });
 
-  test('舊版程式一次備份多張世界時全部放回', async () => {
+  test('舊版程式一次備份多張世界時，只換掉選的那張', async () => {
     const { directory, store } = await setup();
-    const path = join(store.directory, 'a', 'old_2025-09-07T02-26-14-796Z.zip');
-    await mkdir(join(store.directory, 'a'), { recursive: true });
-    await createVerifiedZip(path, [], {
-      extra: ['甲', '乙'].map(name => ({ name: `${name}/level.dat`, content: name })),
+    const path = await legacyArchive(store.directory, {
+      '甲/level.dat': '舊甲',
+      '甲_nether/level.dat': '舊甲地獄',
+      '乙/level.dat': '舊乙',
     });
-    await restoreBackup(path, directory, '島國 V1', worldOnly);
-    expect(await readTree(directory)).toMatchObject({ '甲/level.dat': '甲', '乙/level.dat': '乙' });
+    expect((await store.list({ id: 'a', name: '甲' }))[0]?.worlds).toEqual(['甲', '乙']);
+    await writeTree(directory, { '甲/level.dat': '新甲', '乙/level.dat': '新乙' });
+    await restoreBackup(path, directory, '乙', { ...nothing, world: '甲' });
+    expect(await readTree(directory)).toMatchObject({
+      '甲/level.dat': '舊甲',
+      '甲_nether/level.dat': '舊甲地獄',
+      '乙/level.dat': '新乙',
+    });
+  });
+
+  test('備份裡的附屬維度，現在成了獨立世界時拒絕還原', async () => {
+    const { directory, subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'manual');
+    await writeTree(directory, { '島國 V1_nether/region/r.0.0.mca': 'independent' });
+    const before = await readTree(directory);
+    await expect(restoreBackup(path, directory, '島國 V1', worldOnly)).rejects.toMatchObject({
+      code: 'restore-would-overwrite',
+      params: { name: '島國 V1_nether' },
+    });
+    expect(await readTree(directory)).toEqual(before);
+  });
+
+  test('缺少世界資訊檔的備份不能拿來換掉世界', async () => {
+    const { directory, store } = await setup();
+    const path = await legacyArchive(store.directory, {
+      '島國 V1/region/r.0.0.mca': 'x',
+      '島國 V1_nether/region/r.0.0.mca': 'x',
+    });
+    expect((await store.list({ id: 'a', name: '甲' }))[0]?.worlds).toEqual([]);
+    const before = await readTree(directory);
+    await expect(restoreBackup(path, directory, '島國 V1', worldOnly)).rejects.toMatchObject({
+      code: 'archive-no-world',
+    });
+    expect(await readTree(directory)).toEqual(before);
+  });
+});
+
+describe('還原前的保護', () => {
+  const everything = { ...worldOnly, settings: true, playerLists: true, mods: true };
+
+  test('會被換掉的檔案有任何一個沒備份到，就不還原', async () => {
+    const { directory, subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'manual');
+    const before = await readTree(directory);
+    await writeTree(directory, { '島國 V1_the_end/DIM1/region/r.0.0.mca': 'added later' });
+    await expect(
+      restoreBackup(path, directory, '島國 V1', everything, {
+        protect: () => Promise.resolve(path),
+      }),
+    ).rejects.toMatchObject({
+      code: 'restore-unprotected',
+      params: { file: '島國 V1_the_end/DIM1/region/r.0.0.mca' },
+    });
+    expect(await readTree(directory)).toMatchObject(before);
+  });
+
+  test('全部備份到時照常還原，連程式一起換也一樣', async () => {
+    const { directory, subject, store } = await setup();
+    const path = await createBackup(store.directory, subject, 'before-upgrade');
+    await writeTree(directory, { '島國 V1/level.dat': 'later', 'server.jar': 'later' });
+    let kept = '';
+    await restoreBackup(
+      path,
+      directory,
+      '島國 V1',
+      { ...everything, program: true },
+      {
+        currentJar: 'server.jar',
+        protect: async () =>
+          (kept = await createBackup(store.directory, subject, 'before-restore', '', {
+            withProgram: true,
+          })),
+      },
+    );
+    expect(await readTree(directory)).toMatchObject({
+      '島國 V1/level.dat': 'level',
+      'server.jar': 'jar',
+    });
+    await restoreBackup(
+      kept,
+      directory,
+      '島國 V1',
+      { ...everything, program: true },
+      { currentJar: 'server.jar' },
+    );
+    expect(await readTree(directory)).toMatchObject({
+      '島國 V1/level.dat': 'later',
+      'server.jar': 'later',
+    });
   });
 });
 
@@ -413,6 +510,25 @@ test('備份裡沒有伺服器程式時，不會為了換回程式而刪掉現�
     ),
   ).rejects.toMatchObject({ code: 'jar-missing' });
   expect((await readTree(directory))['server.jar']).toBe('jar');
+});
+
+test('備份裡只有別的 jar、沒有真正的伺服器程式時，不提供換回程式', async () => {
+  const { directory, subject, store } = await setup();
+  await writeTree(directory, {
+    'tool.jar': 'tool',
+    'start.bat': '@echo off\r\njava -jar gone.jar nogui\r\n',
+  });
+  await rm(join(directory, 'server.jar'));
+  await createBackup(store.directory, { ...subject, jar: null }, 'before-upgrade');
+  const [recorded] = await store.list({ id: 'a', name: '甲' });
+  expect(recorded?.parts).not.toContain('program');
+  await rm(recorded!.id);
+  await legacyArchive(store.directory, {
+    'tool.jar': 'tool',
+    'start.bat': '@echo off\r\njava -jar gone.jar nogui\r\n',
+  });
+  const [older] = await store.list({ id: 'a', name: '甲' });
+  expect(older?.parts).toEqual(['settings']);
 });
 
 test('正在還原的備份不會被自動清理刪掉', async () => {
@@ -478,6 +594,32 @@ describe('備份途中檔案變動', () => {
       }),
     ).rejects.toMatchObject({ code: 'backup-incomplete' });
     expect(await store.list({ id: 'a', name: '甲', key: 'key-a' })).toEqual([]);
+  });
+
+  test('列出清單後才改寫變長的設定與名單，存下的是完整內容', async () => {
+    const { directory, subject, store } = await setup();
+    const path = join(directory, '島國 V1/zz-stats.json');
+    await writeFile(path, '{"a":1}');
+    const longer = JSON.stringify({ played: 'x'.repeat(500) });
+    const archive = await createBackup(store.directory, subject, 'hourly', '', {
+      onProgress: stage => {
+        if (stage === 'compressing') writeFileSync(path, longer);
+      },
+    });
+    const content = await withZip(archive, zip => zip.read('島國 V1/zz-stats.json'));
+    expect(content?.toString()).toBe(longer);
+  });
+
+  test('列出清單後消失的暫存檔，重做一次就好', async () => {
+    const { directory, subject, store } = await setup();
+    const path = join(directory, '島國 V1/zz-stats.json.tmp');
+    await writeFile(path, 'temporary');
+    await createBackup(store.directory, subject, 'hourly', '', {
+      onProgress: stage => {
+        if (stage === 'compressing') rmSync(path, { force: true });
+      },
+    });
+    expect(await store.list({ id: 'a', name: '甲', key: 'key-a' })).toHaveLength(1);
   });
 
   test('一直變長的其他檔案不影響備份', async () => {

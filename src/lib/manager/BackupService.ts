@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { BackupStore, createBackup, restoreBackup, type BackupOwner } from '../backup';
 import { exists, freeSpace } from '../files';
 import { atLeast } from '../version';
-import { isWorldDirectory, readLevel } from '../world/level';
+import { readLevel } from '../world/level';
 import type { ManagedServer } from './ManagedServer';
 import type { ServerManager } from './ServerManager';
 import type { TaskContext } from './tasks';
@@ -13,7 +13,6 @@ import type { TaskContext } from './tasks';
 const HOUR_MS = 60 * 60_000;
 const SCHEDULE_CHECK_MS = 60_000;
 const SAVE_TIMEOUT_MS = 90_000;
-const PAUSE_TIMEOUT_MS = 10_000;
 const SAVING_PAUSED =
   /^(?:Automatic saving is now disabled|Turned off world auto-saving|Saving is already turned off)/i;
 const GIGABYTE = 1024 ** 3;
@@ -115,7 +114,7 @@ export class BackupService extends EventEmitter<{
     reason: BackupReason,
     note: string,
     context: TaskContext,
-    worldName = server.facts.worldName,
+    { worldName = server.facts.worldName, withProgram = false } = {},
   ): Promise<string> {
     if (server.state === 'starting' || server.state === 'stopping')
       throw new AppError('server-busy');
@@ -141,10 +140,12 @@ export class BackupService extends EventEmitter<{
           worldName,
           version: facts.version,
           kind: facts.kind,
+          jar: facts.jar,
         },
         reason,
         note,
         {
+          withProgram,
           signal: AbortSignal.any([context.signal, interruption.signal]),
           onProgress: (step, done, total) => {
             if (step !== stage) context.stage((stage = step));
@@ -171,9 +172,9 @@ export class BackupService extends EventEmitter<{
   private async pauseSaving(server: ManagedServer, context: TaskContext): Promise<void> {
     context.stage('saving-world');
     const flush = atLeast(server.facts.version || '1.21', '1.13') ? 'save-all flush' : 'save-all';
-    const paused = server.waitForSystemLine(SAVING_PAUSED, PAUSE_TIMEOUT_MS);
+    const paused = server.waitForSystemLine(SAVING_PAUSED, SAVE_TIMEOUT_MS);
     server.send('save-off');
-    await paused;
+    if (!(await paused)) throw new AppError('save-timeout');
     const saved = server.waitForSystemLine(/^Saved the (?:game|world)$/i, SAVE_TIMEOUT_MS);
     server.send(flush);
     if (!(await saved)) throw new AppError('save-timeout');
@@ -221,26 +222,25 @@ export class BackupService extends EventEmitter<{
     context: TaskContext,
   ): Promise<void> {
     const { directory, facts } = server;
-    if (selection.program && !selection.world) throw new AppError('archive-no-world');
-    const overwritten = selection.world && (await exists(join(directory, info.worldName)));
-    await this.write(
-      server,
-      'before-restore',
-      '',
-      context,
-      overwritten ? info.worldName : facts.worldName,
-    );
-    context.stage('extracting');
+    const { world, program: withProgram } = selection;
+    if (withProgram && world === null) throw new AppError('archive-no-world');
+    const replaced = world !== null && (await exists(join(directory, world)));
+    const worldName = replaced ? world : facts.worldName;
     await restoreBackup(info.id, directory, facts.worldName, selection, {
       currentJar: facts.jar,
       signal: context.signal,
+      protect: async () => {
+        const options = { worldName, withProgram };
+        const path = await this.write(server, 'before-restore', '', context, options);
+        context.stage('extracting');
+        return path;
+      },
       onExtract: (done, total) => context.progress(done, total),
-      beforeReplace: async (stage, worldName) => {
-        if (selection.world) {
-          const world = join(stage, worldName);
-          if (!selection.program && (await isWorldDirectory(world)))
-            this.manager.assertLevelFits(await readLevel(world), facts.version, facts.dataVersion);
-          await this.manager.dependencies.release?.(join(directory, worldName));
+      beforeReplace: async stage => {
+        if (world !== null) {
+          const level = withProgram ? null : await readLevel(join(stage, world));
+          if (level) this.manager.assertLevelFits(level, facts.version, facts.dataVersion);
+          await this.manager.dependencies.release?.(join(directory, world));
         }
         context.stage('replacing', false);
       },

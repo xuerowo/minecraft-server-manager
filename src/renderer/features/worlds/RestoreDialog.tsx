@@ -3,8 +3,8 @@ import type { BackupInfo, RestorePart, RestoreSelection, ServerSummary } from '@
 import { call } from '../../lib/api';
 import { useFormat } from '../../lib/format';
 import { useText } from '../../lib/i18n';
-import { attempt, say } from '../../lib/store';
-import { Button, Checkbox } from '../../ui/controls';
+import { attempt, dropDrafts, say } from '../../lib/store';
+import { Button, Checkbox, Field, Select } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
 import css from './Worlds.module.css';
 
@@ -16,29 +16,34 @@ export const RestoreDialog = (props: {
   const { server, backup, onClose } = props;
   const t = useText();
   const format = useFormat();
-  const has = (part: RestorePart): boolean => backup.parts.includes(part);
+  const { worlds, parts, version } = backup;
+  const isCurrent = (name: string): boolean =>
+    name.toLowerCase() === server.worldName.toLowerCase();
+  const [chosen, setChosen] = useState(worlds.find(isCurrent) ?? worlds[0] ?? null);
   const [selection, setSelection] = useState<RestoreSelection>({
-    world: has('world'),
-    program: has('world') && has('program'),
+    world: chosen,
+    program: chosen !== null && parts.includes('program'),
     settings: false,
     playerLists: false,
     mods: false,
   });
   const time = format.full(backup.createdAt);
   const { world, program } = selection;
-  const sameWorld = backup.worldName.toLowerCase() === server.worldName.toLowerCase();
-  const names = { world: backup.worldName, current: server.worldName };
 
   const choose = (part: RestorePart, checked: boolean): void =>
+    setSelection(current => ({ ...current, [part]: checked }));
+
+  const chooseWorld = (name: string | null): void =>
     setSelection(current => ({
       ...current,
-      [part]: checked,
-      ...(part === 'world' && !checked ? { program: false } : {}),
+      world: name,
+      program: name !== null && current.program,
     }));
 
   const restore = async (): Promise<void> => {
     onClose();
     if (await attempt(call('backups.restore', { id: server.id, backupId: backup.id, selection }))) {
+      if (selection.settings || program) dropDrafts(server.id);
       say(t('backups.restored', { time }));
     }
   };
@@ -64,25 +69,54 @@ export const RestoreDialog = (props: {
       }
     >
       <div className={css.options}>
-        {backup.parts.map(part => (
+        {chosen !== null && (
+          <Checkbox
+            checked={world !== null}
+            onChange={checked => chooseWorld(checked ? chosen : null)}
+          >
+            {t('backups.world')}
+          </Checkbox>
+        )}
+        {world !== null && worlds.length > 1 && (
+          <Field label={t('backups.whichWorld')}>
+            {fieldId => (
+              <Select
+                id={fieldId}
+                label={t('backups.whichWorld')}
+                value={world}
+                onChange={name => {
+                  setChosen(name);
+                  chooseWorld(name);
+                }}
+                options={worlds.map(name => ({ value: name, label: name }))}
+              />
+            )}
+          </Field>
+        )}
+        {parts.map(part => (
           <Checkbox
             key={part}
             checked={selection[part]}
-            disabled={part === 'program' && !world}
+            disabled={part === 'program' && world === null}
             onChange={checked => choose(part, checked)}
           >
-            {t(`backups.part.${part}`, { version: backup.version })}
+            {part === 'mods' && backup.withoutMods
+              ? t('backups.withoutMods')
+              : t(`backups.part.${part}`, { version })}
           </Checkbox>
         ))}
       </div>
-      {world && (
+      {world !== null && (
         <p className={css.program}>
-          {t(sameWorld ? 'backups.restoreTarget' : 'backups.restoreSwitch', names)}
+          {t(isCurrent(world) ? 'backups.restoreTarget' : 'backups.restoreSwitch', {
+            world,
+            current: server.worldName,
+          })}
         </p>
       )}
-      {world && !program && backup.version !== '' && backup.version !== server.version && (
+      {world !== null && !program && version !== '' && version !== server.version && (
         <p className={css.program}>
-          {t('backups.restoreKeepsProgram', { current: server.version, version: backup.version })}
+          {t('backups.restoreKeepsProgram', { current: server.version, version })}
         </p>
       )}
     </Dialog>

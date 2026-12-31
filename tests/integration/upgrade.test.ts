@@ -52,7 +52,7 @@ test('升級會先備份並試跑，失敗就完整退回', async () => {
 
   const upgrade = (await backups.list(id)).find(info => info.reason === 'before-upgrade');
   await backups.restore(id, upgrade!.id, {
-    world: true,
+    world: server.facts.worldName,
     program: true,
     settings: false,
     playerLists: false,

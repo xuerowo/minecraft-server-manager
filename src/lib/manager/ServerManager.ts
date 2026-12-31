@@ -20,10 +20,9 @@ import { probeJava, realExecutable, type JavaStore } from '../java';
 import {
   applyLaunchSettings,
   DEFAULT_COMMAND,
+  assertWorldInside,
   movePropertiesOutOfScript,
-  programOption,
   readCommand,
-  SCRIPT_NAME,
   setScriptAside,
   toLaunchSettings,
   writeCommand,
@@ -164,10 +163,11 @@ export class ServerManager extends EventEmitter<Events> {
 
   async edit<T>(id: string, work: (server: ManagedServer) => Promise<T>): Promise<T> {
     const server = this.get(id);
-    if (this.reserved.has(id)) throw new AppError('server-busy');
+    if (this.closing || this.reserved.has(id)) throw new AppError('server-busy');
     const turn = (this.edits.get(id) ?? Promise.resolve()).then(async () => {
       if (server.state === 'stopped' && (await isWorldLocked(server.worldDirectory)))
         throw new AppError('running-elsewhere');
+      if (server.state === 'stopped') await this.settleScript(server);
       return work(server);
     });
     const settled = turn.then(
@@ -181,6 +181,13 @@ export class ServerManager extends EventEmitter<Events> {
     return turn;
   }
 
+  private async settleScript({ directory }: ManagedServer): Promise<boolean> {
+    return movePropertiesOutOfScript(directory).catch((error: unknown) => {
+      if (error instanceof AppError && error.code === 'launch-script-invalid') return false;
+      throw error;
+    });
+  }
+
   private async settleFiles(server: ManagedServer): Promise<void> {
     await server.refreshFacts();
     const { facts, directory } = server;
@@ -191,11 +198,7 @@ export class ServerManager extends EventEmitter<Events> {
     if (!locksWorld && facts.hasWorld && !this.portOwner(server) && !(await isPortFree(port)))
       throw new AppError('port-in-use', { port });
     const recovered = await recoverInterruptedSwap(directory);
-    const moved = await movePropertiesOutOfScript(directory).catch((error: unknown) => {
-      if (error instanceof AppError && error.code === 'launch-script-invalid') return false;
-      throw error;
-    });
-    await makePropertiesPortable(directory);
+    const moved = await this.settleScript(server);
     if (recovered !== 'none' || moved) await server.refreshFacts();
     await this.recoverMods(directory, server.facts);
   }
@@ -450,6 +453,7 @@ export class ServerManager extends EventEmitter<Events> {
     try {
       await this.reserve(id, async server => {
         await this.checkStartable(server);
+        await makePropertiesPortable(server.directory);
         const command = await this.prepareLaunch(server);
         server.launch(command, this.dependencies.guard);
       });
@@ -516,9 +520,7 @@ export class ServerManager extends EventEmitter<Events> {
 
   private async prepareLaunch(server: ManagedServer): Promise<LaunchCommand> {
     const command = await this.readLaunch(server);
-    const universe = programOption(command, '--universe', '-W');
-    if (universe !== undefined)
-      throw new AppError('launch-script-invalid', { file: SCRIPT_NAME, detail: universe });
+    assertWorldInside(command);
     if (!command.programArgs.some(arg => /^(--)?nogui$/.test(arg)))
       command.programArgs.push('nogui');
     const { java } = this.dependencies;
@@ -584,7 +586,8 @@ export class ServerManager extends EventEmitter<Events> {
     while (this.launching.size > 0) await new Promise(resolve => setTimeout(resolve, 100));
     const active = this.all().filter(server => server.state !== 'stopped');
     await Promise.all(active.map(server => server.stop().catch(() => server.exited())));
-    while (this.reserved.size > 0) await new Promise(resolve => setTimeout(resolve, 100));
+    while (this.reserved.size + this.edits.size > 0)
+      await new Promise(resolve => setTimeout(resolve, 100));
     await Promise.all(this.all().map(server => server.meta.settled()));
   }
 

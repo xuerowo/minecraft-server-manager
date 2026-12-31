@@ -22,4 +22,5 @@
 - 1.14 以前的 `server.jar` 沒有 `version.json`，版本要從 `MinecraftServer.class` 讀；資料夾名稱不可信。
 - 舊版伺服器開新版世界、或遇到損壞的 `level.dat`，可能不報錯就弄壞或重建世界，所以啟動前一定要經過 `assertWorldFits`。
 - 記錄程序編號時要連同啟動時間一起比對（`isStillRunning`），重開機後編號會被別的程式用走。
+- 1.16.5 以前的伺服器讀不懂 `server.properties` 裡直接寫的中文，會另開一個亂碼名稱的新世界。寫入一律走 `src/lib/propertiesFile.ts`。
 - 使用者看得到的字都放在 `src/shared/i18n/`，三種語言一起改；以繁體中文的鍵為準。

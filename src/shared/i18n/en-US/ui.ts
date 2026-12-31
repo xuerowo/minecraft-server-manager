@@ -302,8 +302,10 @@ export const ui: Pick<Messages, UiSection> = {
     restoreKeepsProgram:
       'The server stays on {current}. This backup is from {version} and won’t be restored if the versions don’t fit.',
     restored: 'Restored to {time}',
+    world: 'World',
+    whichWorld: 'World to restore',
+    withoutMods: 'Remove all mods or plugins (none were installed at the time)',
     part: {
-      world: 'World',
       program: 'Server software and launch settings, back to {version}',
       settings: 'Server settings',
       playerLists: 'Whitelist, operators and bans',

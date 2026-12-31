@@ -48,6 +48,7 @@ test('備份與還原途中任何時刻斷電，重開後世界一定是完整�
           worldName: 'world',
           version: '1.20.1',
           kind: 'vanilla',
+          jar: null,
         },
         'manual',
       ),

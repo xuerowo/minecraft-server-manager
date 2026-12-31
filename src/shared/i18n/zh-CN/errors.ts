@@ -45,6 +45,9 @@ export const errors: Messages['errors'] = {
   'backup-not-found': '找不到这份备份，它可能已经被移走。',
   'backup-corrupt': '这份备份损坏，不能用来还原。选另一份试试。',
   'restore-rolled-back': '还原没有完成，已经回到还原前的样子。',
+  'restore-would-overwrite':
+    '还原会覆盖另一个世界“{name}”，所以没有动手。先把那个世界的文件夹移到别处再还原。',
+  'restore-unprotected': '现有的“{file}”没有备份到，所以没有还原。原本的文件都没有改变。',
   'save-timeout': '服务器太久没有回报存档完成，所以取消这次备份。',
   'property-invalid': '“{value}”不能用在 {key}。',
   'player-not-found': '找不到叫“{name}”的 Minecraft 账号。检查拼写。',

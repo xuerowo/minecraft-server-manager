@@ -43,6 +43,9 @@ export const errors = {
   'backup-not-found': '找不到這份備份，它可能已經被移走。',
   'backup-corrupt': '這份備份損壞，不能用來還原。選另一份試試。',
   'restore-rolled-back': '還原沒有完成，已經回到還原前的樣子。',
+  'restore-would-overwrite':
+    '還原會蓋掉另一個世界「{name}」，所以沒有動手。先把那個世界的資料夾移到別處再還原。',
+  'restore-unprotected': '現有的「{file}」沒有備份到，所以沒有還原。原本的檔案都沒有改變。',
   'save-timeout': '伺服器太久沒有回報存檔完成，所以取消這次備份。',
   'property-invalid': '「{value}」不能用在 {key}。',
   'player-not-found': '找不到叫「{name}」的 Minecraft 帳號。檢查拼字。',

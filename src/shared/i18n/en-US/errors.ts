@@ -56,6 +56,10 @@ export const errors: Messages['errors'] = {
   'backup-not-found': "Can't find this backup. It may have been moved.",
   'backup-corrupt': "This backup is damaged and can't be restored. Try another one.",
   'restore-rolled-back': "The restore didn't finish. Everything is back to how it was.",
+  'restore-would-overwrite':
+    'Restoring would overwrite another world, "{name}", so nothing was changed. Move that world folder elsewhere, then restore.',
+  'restore-unprotected':
+    'The current "{file}" couldn\'t be backed up first, so nothing was restored. Your files are unchanged.',
   'save-timeout': "The server didn't confirm saving in time, so this backup was cancelled.",
   'property-invalid': '"{value}" isn\'t valid for {key}.',
   'player-not-found': 'No Minecraft account is named "{name}". Check the spelling.',

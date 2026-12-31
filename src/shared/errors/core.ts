@@ -40,6 +40,8 @@ export type CoreErrorCode =
   | 'backup-not-found'
   | 'backup-corrupt'
   | 'restore-rolled-back'
+  | 'restore-would-overwrite'
+  | 'restore-unprotected'
   | 'save-timeout'
   | 'property-invalid'
   | 'player-not-found'

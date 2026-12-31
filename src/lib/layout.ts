@@ -1,7 +1,7 @@
 import { AppError } from '@shared/errors';
 import type { RestorePart } from '@shared/types';
 
-export type ContentCategory = RestorePart | 'skip';
+export type ContentCategory = 'world' | RestorePart | 'skip';
 
 export const META_DIR = '.worldstead';
 
@@ -43,6 +43,14 @@ export const worldFolders = (worldName: string): string[] => [
 
 const isFolderOf = (worldName: string, folder: string): boolean =>
   worldFolders(worldName).some(name => name.toLowerCase() === folder.toLowerCase());
+
+export const standaloneWorlds = (
+  worlds: string[],
+  hasOverworld: (folder: string) => boolean,
+): string[] =>
+  worlds.filter(
+    name => hasOverworld(name) || !worlds.some(base => base !== name && isFolderOf(base, name)),
+  );
 
 export const isDimensionFolder = (name: string): boolean => /_(nether|the_end)$/i.test(name);
 

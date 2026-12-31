@@ -17,10 +17,16 @@ import { resolveServer } from '../catalog';
 import { identifyJar, type JarIdentity } from '../detect';
 import { exists, removeTree, renameWithRetry } from '../files';
 import { downloadFile } from '../http';
-import { applyLaunchSettings, DEFAULT_COMMAND, readCommand, writeCommand } from '../launchScript';
+import {
+  applyLaunchSettings,
+  assertWorldInside,
+  DEFAULT_COMMAND,
+  readCommand,
+  writeCommand,
+} from '../launchScript';
 import { classify, META_DIR } from '../layout';
 import { suggestPort } from '../ports';
-import { updateProperties } from '../propertiesFile';
+import { makePropertiesPortable, updateProperties } from '../propertiesFile';
 import { ServerProcess, type ExitInfo } from '../serverProcess';
 import { Swap } from '../swap';
 import { compareVersions, isReleaseId, recommendedJava } from '../version';
@@ -253,6 +259,7 @@ export class Provisioner {
         throw new AppError('kind-change-refused', { from: facts.kind, to: kind });
       if (isReleaseId(facts.version) && compareVersions(version, facts.version) < 0)
         throw new AppError('downgrade-refused', { from: facts.version, to: version });
+      assertWorldInside(await readCommand(server.directory));
       await this.manager.assertWorldFits(server, version);
       await this.manager.tasks.run('upgrade', id, async context => {
         await this.backups.write(server, 'before-upgrade', '', context);
@@ -288,6 +295,7 @@ export class Provisioner {
         accept: path => !['skip', 'program'].includes(classify(path, facts.worldName, copied)),
         onProgress: (done, total) => context.progress(done, total),
       });
+      await makePropertiesPortable(swap.stage);
       const command = await readCommand(directory);
       const keepsCustomJava =
         command.java !== 'java' && !this.manager.dependencies.java.owns(command.java);

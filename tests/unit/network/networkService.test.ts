@@ -245,6 +245,16 @@ test('隧道位址記住測試結果，清空時通知介面', async () => {
 
 const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+test('2.0.0 沒有記下電腦的開埠紀錄，更新後仍會收回', async () => {
+  const router = await startRouter();
+  const server = createServer(await temporaryDirectory());
+  await writeTree(server.directory, {
+    '.worldstead/network.json': JSON.stringify({ mappings: [{ port: PORT, description: null }] }),
+  });
+  const { network } = open(router, [server]);
+  expect((await network.status('test')).leftoverPort).toBe(PORT);
+});
+
 test('從別台電腦搬來的開埠紀錄不採用，不會收回別人的轉發', async () => {
   const router = await startRouter();
   const server = createServer(await temporaryDirectory());

@@ -322,7 +322,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       input: byId.extend({
         backupId: text,
         selection: z.object({
-          world: z.boolean(),
+          world: text.nullable(),
           program: z.boolean(),
           settings: z.boolean(),
           playerLists: z.boolean(),
@@ -332,7 +332,7 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
       run: async ({ id, backupId, selection }) => {
         const server = manager.get(id);
         await backups.restore(id, backupId, selection);
-        if (selection.world) {
+        if (selection.world !== null) {
           await maps.forget(server.worldDirectory);
           void covers.render(server);
         }

@@ -1,13 +1,14 @@
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, rm, stat } from 'node:fs/promises';
+import { mkdir, readFile, rm, stat } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout } from 'node:timers/promises';
 import { crc32 } from 'node:zlib';
 import yauzl from 'yauzl';
 import yazl from 'yazl';
 import { AppError } from '@shared/errors';
-import { renameWithRetry, toFileError } from './files';
+import { isMissing, renameWithRetry, toFileError } from './files';
 
 export interface ZipSource {
   absolute: string;
@@ -29,6 +30,9 @@ type Progress = (done: number, total: number) => void;
 
 const ALREADY_COMPRESSED = /\.(zip|jar|png|gz|mrpack|ogg)$/i;
 const MUST_STAY_STILL = /\.(mca|mcr|mcc|dat)$/i;
+const WHOLE_LIMIT = 64 * 1024 * 1024;
+const READ_ATTEMPTS = 5;
+const READ_PAUSE_MS = 100;
 const FAST_COMPRESSION = /\.(mca|mcr|mcc|dat|dat_old|nbt)$/i;
 
 const decoders = ['utf-8', 'big5', 'gb18030'].map(label => new TextDecoder(label, { fatal: true }));
@@ -246,6 +250,20 @@ export interface CreateZipOptions {
   onVerify?: Progress;
 }
 
+const readWhole = async (path: string): Promise<Buffer> => {
+  for (let attempt = 1; ; attempt++) {
+    const before = await stat(path);
+    const bytes = await readFile(path);
+    const after = await stat(path);
+    const steady = before.mtimeMs === after.mtimeMs && bytes.length === after.size;
+    if (steady || attempt === READ_ATTEMPTS) return bytes;
+    await setTimeout(READ_PAUSE_MS);
+  }
+};
+
+const isReadWhole = ({ name, size }: ZipSource): boolean =>
+  !MUST_STAY_STILL.test(name) && size <= WHOLE_LIMIT;
+
 const readAsListed = ({ absolute, size }: ZipSource): Readable =>
   size === 0 ? Readable.from([]) : createReadStream(absolute, { end: size - 1 });
 
@@ -272,7 +290,7 @@ export const createVerifiedZip = async (
     const failure = new Promise<never>((_resolve, reject) =>
       archive.on('error', (error: Error) =>
         reject(
-          /unexpected number of bytes/.test(error.message)
+          /unexpected number of bytes/.test(error.message) || isMissing(error)
             ? new SourceChangedError(error.message)
             : error,
         ),
@@ -284,13 +302,21 @@ export const createVerifiedZip = async (
         source.name,
         {
           compress,
-          size: source.size,
+          ...(isReadWhole(source) ? {} : { size: source.size }),
           mtime: new Date(source.modifiedAt),
           ...(compress && FAST_COMPRESSION.test(source.name) ? { compressionLevel: 1 } : {}),
         },
         use => {
+          const fail = (error: unknown): boolean => archive.emit('error', error);
+          if (isReadWhole(source)) {
+            readWhole(source.absolute).then(
+              bytes => use(null, Readable.from(bytes.length > 0 ? [bytes] : [])),
+              fail,
+            );
+            return;
+          }
           const content = readAsListed(source);
-          content.on('error', error => archive.emit('error', error));
+          content.on('error', fail);
           use(null, content);
         },
       );

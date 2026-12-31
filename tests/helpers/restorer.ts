@@ -1,7 +1,13 @@
 import { createBackup, restoreBackup } from '@lib/backup';
 
 const [directory = '', backups = '', ...archives] = process.argv.slice(2);
-const everything = { world: true, program: false, settings: true, playerLists: true, mods: false };
+const everything = {
+  world: 'world',
+  program: false,
+  settings: true,
+  playerLists: true,
+  mods: false,
+};
 const subject = {
   id: 'a',
   key: 'key-a',
@@ -10,6 +16,7 @@ const subject = {
   worldName: 'world',
   version: '1.20.1',
   kind: 'vanilla',
+  jar: null,
 } as const;
 
 for (let round = 0; ; round++) {

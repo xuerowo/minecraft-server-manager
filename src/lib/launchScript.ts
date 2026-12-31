@@ -150,10 +150,14 @@ const PROPERTY_OPTIONS = {
   'server-port': ['--port', '-p'],
 } as const;
 
-export const programOption = (
-  command: LaunchCommand,
-  ...names: readonly string[]
-): string | undefined => takeOption(command.programArgs, names).value;
+const programOption = (command: LaunchCommand, ...names: readonly string[]): string | undefined =>
+  takeOption(command.programArgs, names).value;
+
+export const assertWorldInside = (command: LaunchCommand): void => {
+  const universe = programOption(command, '--universe', '-W');
+  if (universe !== undefined)
+    throw new AppError('launch-script-invalid', { file: SCRIPT_NAME, detail: universe });
+};
 
 export const propertyOverrides = (
   command: LaunchCommand,

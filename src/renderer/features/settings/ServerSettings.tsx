@@ -2,7 +2,7 @@ import { ArrowUpCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { LaunchInfo, LaunchSettings, ServerOptions, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
-import { useBusy, useCall, useDraft, type Loaded } from '../../lib/hooks';
+import { useBusy, useCall, useDraft, useStamp, type Loaded } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
 import { attempt, draftOf, openDialog, say, showError } from '../../lib/store';
 import page from '../../styles/page.module.css';
@@ -85,6 +85,8 @@ const General = ({
   );
 };
 
+type LaunchChange = { [Key in keyof LaunchSettings]?: LaunchSettings[Key] | undefined };
+
 const LaunchForm = ({
   id,
   info,
@@ -95,22 +97,26 @@ const LaunchForm = ({
   onSaved: () => Promise<void>;
 }) => {
   const t = useText();
-  const [kept, keep] = useDraft<LaunchSettings>(id, 'launch');
+  const [kept, keep] = useDraft<LaunchChange>(id, 'launch');
   const [busy, run] = useBusy();
-  const draft = kept ?? info.settings;
-  const { java, unreadable } = info;
-  const setDraft = (next: LaunchSettings): void =>
-    keep(JSON.stringify(next) === JSON.stringify(info.settings) ? undefined : next);
+  const { java, unreadable, settings } = info;
+  const { javaPath, ...basics } = { ...settings, ...kept };
+  const draft: LaunchSettings = { ...basics, ...(javaPath ? { javaPath } : {}) };
+  const change = (next: LaunchChange): void => {
+    const changes = Object.entries({ ...kept, ...next }).filter(
+      ([key, value]) => value !== settings[key as keyof LaunchSettings],
+    );
+    keep(changes.length > 0 ? Object.fromEntries(changes) : undefined);
+  };
 
   const chooseJava = async (mode: string): Promise<void> => {
     if (mode === 'auto') {
-      const { javaPath: _automatic, ...rest } = draft;
-      setDraft(rest);
+      change({ javaPath: undefined });
       return;
     }
     try {
-      const javaPath = await call('app.pick-java', null);
-      if (javaPath) setDraft({ ...draft, javaPath });
+      const picked = await call('app.pick-java', null);
+      if (picked) change({ javaPath: picked });
     } catch (error) {
       showError(error);
     }
@@ -134,7 +140,7 @@ const LaunchForm = ({
       <MemoryField
         value={draft.maxMemoryMb}
         onChange={maxMemoryMb =>
-          setDraft({ ...draft, maxMemoryMb, minMemoryMb: Math.min(draft.minMemoryMb, maxMemoryMb) })
+          change({ maxMemoryMb, minMemoryMb: Math.min(settings.minMemoryMb, maxMemoryMb) })
         }
       />
       <Field
@@ -169,7 +175,7 @@ const LaunchForm = ({
           <Input
             id={fieldId}
             value={draft.javaArgs}
-            onChange={event => setDraft({ ...draft, javaArgs: event.target.value })}
+            onChange={event => change({ javaArgs: event.target.value })}
           />
         )}
       </Field>
@@ -245,9 +251,10 @@ const Maintenance = ({ server }: { server: ServerSummary }) => {
 export const ServerSettings = ({ server }: { server: ServerSummary }) => {
   const t = useText();
   const { id, version, kind } = server;
+  const stamp = `${useStamp(id)}${version}${kind}`;
   const options = useCall('server.options', { id });
-  const launch = useCall('server.launch', { id }, version + kind);
-  const properties = useCall('server.properties', { id }, version);
+  const launch = useCall('server.launch', { id }, stamp);
+  const properties = useCall('server.properties', { id }, stamp);
   if ([options, launch, properties].some(({ data, error }) => !data && !error))
     return (
       <main className={page.page}>

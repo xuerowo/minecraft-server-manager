@@ -5,7 +5,7 @@ import { META_DIR } from '../layout';
 import type { MappingRecord } from './port-mapper';
 
 const memorySchema = z.object({
-  machine: z.string().default(''),
+  machine: z.string().optional(),
   mappings: z
     .array(z.object({ port: z.number().int(), description: z.string().nullable() }))
     .default([]),
@@ -17,8 +17,8 @@ type Contents = z.infer<typeof memorySchema>;
 const parse = (text: string | null, machine: string): Contents => {
   const empty = { machine, mappings: [] };
   try {
-    const contents = memorySchema.parse(JSON.parse(text ?? '{}'));
-    return contents.machine === machine ? contents : empty;
+    const { machine: origin = machine, ...contents } = memorySchema.parse(JSON.parse(text ?? '{}'));
+    return origin === machine ? { ...contents, machine } : empty;
   } catch {
     return empty;
   }
