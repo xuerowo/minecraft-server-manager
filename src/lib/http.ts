@@ -8,8 +8,7 @@ import { pipeline } from 'node:stream/promises';
 import { Agent, errors, fetch, type RequestInit, type Response } from 'undici';
 import { AppError } from '@shared/errors';
 
-export const USER_AGENT =
-  'xuerowo/minecraft-server-manager (github.com/xuerowo/minecraft-server-manager)';
+export const USER_AGENT = 'xuerowo/worldstead (github.com/xuerowo/worldstead)';
 
 const CONNECT_TIMEOUT_MS = 6_000;
 const ATTEMPTS = 4;

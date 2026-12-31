@@ -28,4 +28,4 @@ nsis:
 publish:
   provider: github
   owner: xuerowo
-  repo: minecraft-server-manager
+  repo: worldstead

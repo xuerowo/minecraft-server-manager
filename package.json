@@ -1,13 +1,13 @@
 {
   "name": "worldstead",
   "productName": "Worldstead",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "據點 Worldstead：Minecraft 伺服器管理工具",
   "type": "module",
   "main": "out/main/index.js",
   "author": "xuerowo",
   "license": "MIT",
-  "repository": "github:xuerowo/minecraft-server-manager",
+  "repository": "github:xuerowo/worldstead",
   "engines": {
     "node": ">=22.12"
   },

@@ -43,7 +43,7 @@ const LINKS: Record<Exclude<LinkTarget, 'log-folder' | 'firewall'>, string> = {
   'playit-download': PLAYIT_DOWNLOAD_URL,
   'playit-tunnels': PLAYIT_TUNNELS_URL,
   eula: 'https://aka.ms/MinecraftEULA',
-  releases: 'https://github.com/xuerowo/minecraft-server-manager/releases',
+  releases: 'https://github.com/xuerowo/worldstead/releases',
 };
 
 const text = z.string().max(4_096);

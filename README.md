@@ -21,7 +21,7 @@ NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR 
 
 需要 64 位元的 Windows 10 或 11。
 
-1. 到 [Releases](https://github.com/xuerowo/minecraft-server-manager/releases) 下載 `Worldstead-Setup-版本.exe` 並執行。
+1. 到 [Releases](https://github.com/xuerowo/worldstead/releases) 下載 `Worldstead-Setup-版本.exe` 並執行。
 2. 安裝檔沒有購買數位簽章，Windows 可能顯示「Windows 已保護您的電腦」。確認檔案是從上面的網址下載後，按「其他資訊」→「仍要執行」。
 
 ## 使用
