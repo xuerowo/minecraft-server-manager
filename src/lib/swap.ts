@@ -71,7 +71,12 @@ export class Swap {
     return mkdir(this.stage, { recursive: true });
   }
 
-  async apply(paths: string[]): Promise<void> {
+  async apply(requested: string[]): Promise<void> {
+    const known = new Set<string>();
+    const paths = requested.filter(path => {
+      const name = path.toLowerCase();
+      return !known.has(name) && known.add(name);
+    });
     const unsafe = paths.find(path => !isInnerPath(path));
     if (unsafe !== undefined) throw new AppError('archive-unsafe', { file: unsafe });
     if (await exists(journalPath(this.root)))

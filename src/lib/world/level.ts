@@ -1,4 +1,4 @@
-import { open, readFile, stat } from 'node:fs/promises';
+import { open, readdir, readFile, stat } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { AppError } from '@shared/errors';
 import type { Dimension } from '@shared/types';
@@ -11,7 +11,7 @@ import {
   type NbtCompound,
   type NbtValue,
 } from '../nbt';
-import { isDirectory, isMissing } from '../files';
+import { isMissing } from '../files';
 import { LEVEL_FILES, OVERWORLD_FOLDERS } from '../layout';
 import { listRegions } from './region';
 
@@ -106,8 +106,14 @@ const isFile = (path: string): Promise<boolean> =>
 export const isWorldDirectory = async (directory: string): Promise<boolean> =>
   (await Promise.all(LEVEL_FILES.map(file => isFile(join(directory, file))))).includes(true);
 
+const isFilled = (directory: string): Promise<boolean> =>
+  readdir(directory).then(
+    names => names.length > 0,
+    () => false,
+  );
+
 export const hasOverworld = async (directory: string): Promise<boolean> =>
-  (await Promise.all(OVERWORLD_FOLDERS.map(inner => isDirectory(join(directory, inner))))).includes(
+  (await Promise.all(OVERWORLD_FOLDERS.map(inner => isFilled(join(directory, inner))))).includes(
     true,
   );
 

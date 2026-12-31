@@ -71,3 +71,37 @@ test('伺服器資料夾讀不到時說明原因，不會當成沒有伺服器',
   await expect(page.getByRole('heading', { name: '讀不到伺服器資料夾' })).toBeVisible();
   await expect(page.getByText(/打不開這個資料夾/)).toBeVisible();
 });
+
+test('還原名單不影響還沒儲存的設定，還原設定才會換掉', async ({ workspace, launch }) => {
+  const { page } = await launch();
+  const id = await addServer(page, '草稿', 25764);
+  const script = join(workspace.servers, id, 'start.bat');
+  await writeFile(join(workspace.servers, id, 'whitelist.json'), '[]');
+  await ask(page, 'backups.create', { id, note: '名單' });
+  const original = await readFile(script, 'utf8');
+  await writeFile(script, original.replace(/-Xmx\S+/, '-Xmx3G'));
+
+  await openTab(page, '設定');
+  const args = page.getByRole('textbox', { name: 'Java 參數' });
+  await args.fill('-XX:+UseZGC');
+  const restore = async (part: string): Promise<void> => {
+    await openTab(page, '世界與備份');
+    const saved = page.getByRole('listitem').filter({ hasText: '名單' });
+    await saved.getByRole('button', { name: '還原' }).click();
+    await page.getByRole('checkbox', { name: part }).click();
+    await page.getByRole('dialog').getByRole('button', { name: '還原' }).click();
+    await expect(page.getByText(/已還原到/).first()).toBeVisible();
+    await openTab(page, '設定');
+  };
+  await restore('白名單、管理員和封鎖名單');
+  await expect(args).toHaveValue('-XX:+UseZGC');
+  await restore('伺服器設定');
+  await expect(args).not.toHaveValue('-XX:+UseZGC');
+
+  await args.fill('-XX:+UseZGC');
+  await page.getByRole('button', { name: '儲存' }).click();
+  await expect(page.getByText('啟動設定已儲存')).toBeVisible();
+  const saved = await readFile(script, 'utf8');
+  expect(saved).toContain('-XX:+UseZGC');
+  expect(saved).not.toContain('3G');
+});

@@ -12,7 +12,7 @@ import type {
   ImportRequest,
   InstalledMod,
   LaunchInfo,
-  LaunchSettings,
+  LaunchChange,
   MapPlayer,
   MapView,
   MetricSample,
@@ -89,7 +89,7 @@ export interface Commands {
   'server.options': Command<ById, ServerOptions>;
   'server.set-options': Command<ById & { change: Partial<ServerOptions> }, ServerOptions>;
   'server.launch': Command<ById, LaunchInfo>;
-  'server.set-launch': Command<ById & { settings: LaunchSettings }, null>;
+  'server.set-launch': Command<ById & { change: LaunchChange }, null>;
   'server.properties': Command<ById, PropertyValues>;
   'server.set-properties': Command<ById & { changes: Record<string, string> }, null>;
   'server.upgrade-kinds': Command<ById, CreatableKind[]>;

@@ -94,7 +94,7 @@
 }
 
 .arriving {
-  animation: var(--appear) 160ms ease-out;
+  animation: var(--appear) 160ms 120ms ease-out both;
 }
 
 .address [data-reach='lan'] {

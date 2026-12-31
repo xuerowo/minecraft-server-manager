@@ -54,7 +54,12 @@ export const standaloneWorlds = (
 
 export const isDimensionFolder = (name: string): boolean => /_(nether|the_end)$/i.test(name);
 
-export const OVERWORLD_FOLDERS = ['region', 'dimensions/minecraft/overworld'];
+export const OVERWORLD_FOLDERS = ['region', 'dimensions/minecraft/overworld/region'];
+
+const WORLD_CONTENT = /^([^/]+)\/(?:region|entities|poi|playerdata|dimensions|DIM-?1)\//;
+
+export const foldersLikeWorlds = (paths: string[]): ReadonlySet<string> =>
+  new Set(paths.flatMap(path => WORLD_CONTENT.exec(path)?.[1] ?? []));
 
 export const otherWorlds = (
   worlds: string[],

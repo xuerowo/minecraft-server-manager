@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, expect, test, vi } from 'vitest';
 import { exists } from '@lib/files';
@@ -248,11 +249,22 @@ const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 test('2.0.0 沒有記下電腦的開埠紀錄，更新後仍會收回', async () => {
   const router = await startRouter();
   const server = createServer(await temporaryDirectory());
-  await writeTree(server.directory, {
-    '.worldstead/network.json': JSON.stringify({ mappings: [{ port: PORT, description: null }] }),
-  });
+  server.meta.options.openPort = true;
+  const crashed = open(router, [server]);
+  crashed.turn(server, 'running');
+  await vi.waitFor(async () =>
+    expect(await crashed.network.status('test')).toMatchObject({ mapping: 'open' }),
+  );
+  const path = join(server.directory, '.worldstead/network.json');
+  const { mappings } = JSON.parse(await readFile(path, 'utf8')) as { mappings: unknown };
+  await writeFile(path, JSON.stringify({ mappings }));
+
+  server.state = 'stopped';
   const { network } = open(router, [server]);
   expect((await network.status('test')).leftoverPort).toBe(PORT);
+  await network.releaseLeftovers();
+  expect(router.mappings.size).toBe(0);
+  expect((await network.status('test')).leftoverPort).toBeUndefined();
 });
 
 test('從別台電腦搬來的開埠紀錄不採用，不會收回別人的轉發', async () => {

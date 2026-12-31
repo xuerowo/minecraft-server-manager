@@ -10,7 +10,7 @@ import type {
   RestoreSelection,
   ServerKind,
 } from '@shared/types';
-import { chooseServerJar } from './detect';
+import { chooseServerJar, matchPath } from './detect';
 import {
   exists,
   freeSpace,
@@ -24,6 +24,7 @@ import { parseScript, readCommand, SCRIPT_NAME, writeCommand } from './launchScr
 import {
   assertWorldName,
   classify,
+  foldersLikeWorlds,
   type ContentCategory,
   LEVEL_FILES,
   MOD_FOLDERS,
@@ -187,6 +188,8 @@ const readManifest = async (zip: ZipReader): Promise<Manifest | null> => {
   }
 };
 
+const topOf = (path: string): string => path.split('/')[0] ?? path;
+
 interface Archive {
   manifest: Manifest | null;
   worlds: string[];
@@ -210,15 +213,16 @@ const holdsProgram = async (
   names: string[],
   recorded: string | null | undefined,
 ): Promise<boolean> => {
-  if (recorded !== undefined) return recorded !== null && names.includes(recorded);
+  if (recorded !== undefined) return recorded !== null && matchPath(names, recorded) !== undefined;
   const jar = jarInScript(await zip.read(SCRIPT_NAME));
-  return jar === undefined ? chooseServerJar(names) !== null : names.includes(jar);
+  return jar === undefined ? chooseServerJar(names) !== null : matchPath(names, jar) !== undefined;
 };
 
 const describeArchive = async (zip: ZipReader): Promise<Archive> => {
   const manifest = await readManifest(zip);
   const names = zip.entries.filter(entry => !entry.directory).map(entry => entry.name);
   const all = worldsAmong(names);
+  const worldLike = foldersLikeWorlds(names);
   const hasOverworldIn = (folder: string): boolean =>
     names.some(name => OVERWORLD_FOLDERS.some(inner => name.startsWith(`${folder}/${inner}/`)));
   const recorded = manifest?.worldName.toLowerCase();
@@ -228,7 +232,11 @@ const describeArchive = async (zip: ZipReader): Promise<Archive> => {
       : all.filter(name => name.toLowerCase() === recorded);
   const categoriesFor: Archive['categoriesFor'] = worldName => {
     const others = otherWorlds(all, worldName, hasOverworldIn);
-    return path => (path === MANIFEST_NAME ? 'skip' : classify(path, worldName, others));
+    return path => {
+      if (path === MANIFEST_NAME) return 'skip';
+      const category = classify(path, worldName, others);
+      return category === 'settings' && worldLike.has(topOf(path)) ? 'skip' : category;
+    };
   };
   const found = new Set(names.map(categoriesFor(manifest?.worldName ?? worlds[0] ?? 'world')));
   const program = found.has('program') && (await holdsProgram(zip, names, manifest?.jar));
@@ -513,7 +521,6 @@ export const restoreBackup = async (
       if (category === 'world') return world !== null;
       return category !== 'skip' && selection[category];
     };
-    const topOf = (path: string): string => path.split('/')[0] ?? path;
     const worldTargets: string[] = [];
     if (world !== null) {
       assertWorldName(world);

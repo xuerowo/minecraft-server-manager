@@ -238,8 +238,8 @@ export class BackupService extends EventEmitter<{
       onExtract: (done, total) => context.progress(done, total),
       beforeReplace: async stage => {
         if (world !== null) {
-          const level = withProgram ? null : await readLevel(join(stage, world));
-          if (level) this.manager.assertLevelFits(level, facts.version, facts.dataVersion);
+          const level = await readLevel(join(stage, world));
+          if (!withProgram) this.manager.assertLevelFits(level, facts.version, facts.dataVersion);
           await this.manager.dependencies.release?.(join(directory, world));
         }
         context.stage('replacing', false);

@@ -103,13 +103,21 @@ export const chooseServerJar = (names: string[]): string | null => {
   return null;
 };
 
+export const matchPath = (names: string[], path: string): string | undefined => {
+  const wanted = path.replace(/\\/g, '/').replace(/^(?:\.\/)+/, '');
+  return names.find(name => name.toLowerCase() === wanted.toLowerCase());
+};
+
 export const findServerJar = async (
   serverDir: string,
   scriptJar?: string,
-): Promise<string | null> =>
-  scriptJar && (await exists(join(serverDir, scriptJar)))
-    ? scriptJar
-    : chooseServerJar(await readdir(serverDir));
+): Promise<string | null> => {
+  const names = await readdir(serverDir);
+  const named = scriptJar && matchPath(names, scriptJar);
+  if (named) return named;
+  if (scriptJar && (await exists(join(serverDir, scriptJar)))) return scriptJar;
+  return chooseServerJar(names);
+};
 
 const detectForgeArguments = async (serverDir: string): Promise<JarIdentity | null> => {
   const roots: [string, ServerKind][] = [

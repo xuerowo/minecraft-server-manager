@@ -179,6 +179,12 @@ export interface LaunchSettings {
   javaPath?: string;
 }
 
+export interface LaunchChange {
+  maxMemoryMb?: number | undefined;
+  javaArgs?: string | undefined;
+  javaPath?: string | null | undefined;
+}
+
 export interface JavaStatus {
   required: number;
   recommended: number;

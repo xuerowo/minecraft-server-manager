@@ -1,6 +1,6 @@
 import { ArrowUpCircle, Trash2 } from 'lucide-react';
 import { useState } from 'react';
-import type { LaunchInfo, LaunchSettings, ServerOptions, ServerSummary } from '@shared/types';
+import type { LaunchChange, LaunchInfo, ServerOptions, ServerSummary } from '@shared/types';
 import { call } from '../../lib/api';
 import { useBusy, useCall, useDraft, useStamp, type Loaded } from '../../lib/hooks';
 import { useText } from '../../lib/i18n';
@@ -85,8 +85,6 @@ const General = ({
   );
 };
 
-type LaunchChange = { [Key in keyof LaunchSettings]?: LaunchSettings[Key] | undefined };
-
 const LaunchForm = ({
   id,
   info,
@@ -100,18 +98,17 @@ const LaunchForm = ({
   const [kept, keep] = useDraft<LaunchChange>(id, 'launch');
   const [busy, run] = useBusy();
   const { java, unreadable, settings } = info;
-  const { javaPath, ...basics } = { ...settings, ...kept };
-  const draft: LaunchSettings = { ...basics, ...(javaPath ? { javaPath } : {}) };
+  const { maxMemoryMb, javaArgs, javaPath } = { ...settings, ...kept };
   const change = (next: LaunchChange): void => {
     const changes = Object.entries({ ...kept, ...next }).filter(
-      ([key, value]) => value !== settings[key as keyof LaunchSettings],
+      ([key, value]) => value !== (settings[key as keyof LaunchChange] ?? null),
     );
     keep(changes.length > 0 ? Object.fromEntries(changes) : undefined);
   };
 
   const chooseJava = async (mode: string): Promise<void> => {
     if (mode === 'auto') {
-      change({ javaPath: undefined });
+      change({ javaPath: null });
       return;
     }
     try {
@@ -124,7 +121,7 @@ const LaunchForm = ({
 
   const save = (): Promise<void> =>
     run(async () => {
-      if (!(await attempt(call('server.set-launch', { id, settings: draft })))) return;
+      if (!(await attempt(call('server.set-launch', { id, change: kept ?? {} })))) return;
       say(t('settings.launchSaved'));
       if (draftOf(id, 'launch') === kept) keep(undefined);
       await onSaved();
@@ -137,16 +134,11 @@ const LaunchForm = ({
           {t('settings.launchUnreadable')}
         </p>
       )}
-      <MemoryField
-        value={draft.maxMemoryMb}
-        onChange={maxMemoryMb =>
-          change({ maxMemoryMb, minMemoryMb: Math.min(settings.minMemoryMb, maxMemoryMb) })
-        }
-      />
+      <MemoryField value={maxMemoryMb} onChange={megabytes => change({ maxMemoryMb: megabytes })} />
       <Field
         label={t('settings.java')}
         hint={
-          draft.javaPath ??
+          javaPath ??
           (java.inUse
             ? t('settings.javaInUse', { major: java.inUse.major })
             : t('settings.javaWillDownload', { major: java.recommended }))
@@ -157,14 +149,14 @@ const LaunchForm = ({
             <Select
               id={fieldId}
               label={t('settings.java')}
-              value={draft.javaPath ? 'custom' : 'auto'}
+              value={javaPath ? 'custom' : 'auto'}
               onChange={mode => void chooseJava(mode)}
               options={[
                 { value: 'auto', label: t('settings.javaAuto') },
                 { value: 'custom', label: t('settings.javaCustom') },
               ]}
             />
-            {draft.javaPath && (
+            {javaPath && (
               <Button onClick={() => void chooseJava('custom')}>{t('settings.javaPick')}</Button>
             )}
           </div>
@@ -174,7 +166,7 @@ const LaunchForm = ({
         {fieldId => (
           <Input
             id={fieldId}
-            value={draft.javaArgs}
+            value={javaArgs}
             onChange={event => change({ javaArgs: event.target.value })}
           />
         )}

@@ -3,7 +3,7 @@ import type { BackupInfo, RestorePart, RestoreSelection, ServerSummary } from '@
 import { call } from '../../lib/api';
 import { useFormat } from '../../lib/format';
 import { useText } from '../../lib/i18n';
-import { attempt, dropDrafts, say } from '../../lib/store';
+import { attempt, dropDrafts, keepDraft, say } from '../../lib/store';
 import { Button, Checkbox, Field, Select } from '../../ui/controls';
 import { Dialog } from '../../ui/Dialog';
 import css from './Worlds.module.css';
@@ -43,7 +43,8 @@ export const RestoreDialog = (props: {
   const restore = async (): Promise<void> => {
     onClose();
     if (await attempt(call('backups.restore', { id: server.id, backupId: backup.id, selection }))) {
-      if (selection.settings || program) dropDrafts(server.id);
+      if (selection.settings) dropDrafts(server.id);
+      else if (program) keepDraft(server.id, 'launch', undefined);
       say(t('backups.restored', { time }));
     }
   };

@@ -221,14 +221,13 @@ export const createHandlers = (services: Services, controls: AppControls): Handl
     'server.launch': { input: byId, run: ({ id }) => manager.launchSettings(id) },
     'server.set-launch': {
       input: byId.extend({
-        settings: z.object({
-          minMemoryMb: z.number().int(),
-          maxMemoryMb: z.number().int(),
-          javaArgs: text,
-          javaPath: text.optional(),
+        change: z.object({
+          maxMemoryMb: z.number().int().optional(),
+          javaArgs: text.optional(),
+          javaPath: text.nullable().optional(),
         }),
       }),
-      run: ({ id, settings }) => done(manager.setLaunchSettings(id, settings)),
+      run: ({ id, change }) => done(manager.setLaunchSettings(id, change)),
     },
     'server.properties': { input: byId, run: ({ id }) => properties.read(id) },
     'server.set-properties': {

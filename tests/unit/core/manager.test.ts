@@ -80,3 +80,40 @@ test('手動備份不改寫設定檔，還原後可以再還原回來', async ()
   await backups.restore('a', safety!.id, { ...parts, world: 'world' });
   expect((await readTree(directory))['world/region/r.0.0.mca']).toBe('new');
 });
+
+test('備份的世界資訊損壞時，連程式一起還原也會拒絕', async () => {
+  const { backups, directory } = await open({});
+  await writeFile(join(directory, 'world', 'level.dat'), 'broken');
+  const path = await backups.create('a', 'before-upgrade');
+  const selection = { program: true, settings: false, playerLists: false, mods: false };
+  await expect(backups.restore('a', path, { ...selection, world: 'world' })).rejects.toMatchObject({
+    code: 'level-unreadable',
+  });
+  expect((await readTree(directory))['world/level.dat']).toBe('broken');
+});
+
+test('伺服器沒有回報暫停存檔時不備份，並請它恢復自動存檔', async () => {
+  const { manager, backups } = await open({});
+  const server = manager.get('a');
+  const sent: string[] = [];
+  Object.assign(server, {
+    state: 'running',
+    send: (command: string) => sent.push(command),
+    waitForSystemLine: (pattern: RegExp) => Promise.resolve(!/disabled/.test(pattern.source)),
+  });
+  await expect(backups.create('a', 'manual')).rejects.toMatchObject({ code: 'save-timeout' });
+  expect(sent).toEqual(['save-off', 'save-on']);
+  Object.assign(server, { state: 'stopped' });
+  expect(await backups.list('a')).toEqual([]);
+});
+
+test('改啟動設定時只動指定的項目，其他以檔案裡的為準', async () => {
+  const { manager, directory } = await open({});
+  await writeTree(directory, {
+    'start.bat': '@echo off\r\njava -Xms1G -Xmx3G -XX:+UseZGC -jar server.jar nogui\r\n',
+  });
+  await manager.setLaunchSettings('a', { maxMemoryMb: 4096 });
+  const script = (await readTree(directory))['start.bat'];
+  expect(script).toContain('-Xmx4096M');
+  expect(script).toContain('-XX:+UseZGC');
+});

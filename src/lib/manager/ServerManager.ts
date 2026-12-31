@@ -7,7 +7,7 @@ import type {
   CoverInfo,
   LastExit,
   LaunchInfo,
-  LaunchSettings,
+  LaunchChange,
   MetricSample,
   ServerEvent,
   ServerOptions,
@@ -645,15 +645,21 @@ export class ServerManager extends EventEmitter<Events> {
     };
   }
 
-  async setLaunchSettings(id: string, settings: LaunchSettings): Promise<void> {
-    const { javaPath } = settings;
-    const isJava = javaPath === undefined || /^javaw?\.exe$/i.test(basename(javaPath));
-    if (!isJava || (javaPath !== undefined && !(await probeJava(javaPath))))
+  async setLaunchSettings(id: string, change: LaunchChange): Promise<void> {
+    const { javaPath } = change;
+    if (javaPath && !(/^javaw?\.exe$/i.test(basename(javaPath)) && (await probeJava(javaPath))))
       throw new AppError('java-unavailable', { major: 0 });
     await this.edit(id, async server => {
       const { command, unreadable } = await this.readScript(server);
-      const java = javaPath ?? (await this.managedJava(server, command));
-      const wanted = applyLaunchSettings(command, { ...settings, javaPath: java });
+      const current = toLaunchSettings(command);
+      const { maxMemoryMb = current.maxMemoryMb, javaArgs = current.javaArgs } = change;
+      const automatic = javaPath === null || current.javaPath === undefined;
+      const wanted = applyLaunchSettings(command, {
+        maxMemoryMb,
+        minMemoryMb: Math.min(current.minMemoryMb, maxMemoryMb),
+        javaArgs,
+        javaPath: javaPath ?? (automatic ? await this.managedJava(server, command) : command.java),
+      });
       if (unreadable) await setScriptAside(server.directory);
       await writeCommand(server.directory, wanted);
       if (server.state === 'stopped') await server.refreshFacts();

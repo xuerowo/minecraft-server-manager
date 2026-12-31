@@ -433,12 +433,53 @@ describe('世界的認定', () => {
       '島國 V1/region/r.0.0.mca': 'x',
       '島國 V1_nether/region/r.0.0.mca': 'x',
     });
-    expect((await store.list({ id: 'a', name: '甲' }))[0]?.worlds).toEqual([]);
+    const [info] = await store.list({ id: 'a', name: '甲' });
+    expect(info).toMatchObject({ worlds: [], parts: [] });
     const before = await readTree(directory);
     await expect(restoreBackup(path, directory, '島國 V1', worldOnly)).rejects.toMatchObject({
       code: 'archive-no-world',
     });
     expect(await readTree(directory)).toEqual(before);
+  });
+});
+
+describe('名稱寫法不同', () => {
+  test('世界、維度與程式只有大小寫不同時，還原後都還在', async () => {
+    const { directory, subject, store } = await setup();
+    await writeTree(directory, {
+      'World/level.dat': 'level',
+      'world_nether/level.dat': 'nether',
+      'World_the_end/region/placeholder': '',
+      'start.bat': '@echo off\r\njava -jar .\\Server.jar nogui\r\n',
+    });
+    await rm(join(directory, 'World_the_end/region/placeholder'));
+    await writeTree(directory, { 'World_the_end/DIM1/region/r.0.0.mca': 'end' });
+    const mine = { ...subject, worldName: 'World', jar: '.\\Server.jar' };
+    const path = await createBackup(store.directory, mine, 'before-upgrade');
+    const [info] = await store.list({ id: 'a', name: '甲' });
+    expect(info).toMatchObject({ worlds: ['World'] });
+    expect(info?.parts).toContain('program');
+    await restoreBackup(
+      path,
+      directory,
+      'World',
+      { ...nothing, world: 'World', program: true },
+      { currentJar: 'Server.jar', protect: () => Promise.resolve(path) },
+    );
+    expect(await readTree(directory)).toMatchObject({
+      'World/level.dat': 'level',
+      'world_nether/level.dat': 'nether',
+      'World_the_end/DIM1/region/r.0.0.mca': 'end',
+      'server.jar': 'jar',
+    });
+  });
+
+  test('2.0.0 的備份沒有記下程式檔名，仍認得出來', async () => {
+    const { directory, subject, store } = await setup();
+    await writeTree(directory, { 'start.bat': 'java -jar Server.jar nogui\r\n' });
+    const { jar: _unknown, ...older } = subject;
+    await createBackup(store.directory, older as typeof subject, 'before-upgrade');
+    expect((await store.list({ id: 'a', name: '甲' }))[0]?.parts).toContain('program');
   });
 });
 
@@ -448,8 +489,8 @@ describe('還原前的保護', () => {
   test('會被換掉的檔案有任何一個沒備份到，就不還原', async () => {
     const { directory, subject, store } = await setup();
     const path = await createBackup(store.directory, subject, 'manual');
-    const before = await readTree(directory);
     await writeTree(directory, { '島國 V1_the_end/DIM1/region/r.0.0.mca': 'added later' });
+    const before = await readTree(directory);
     await expect(
       restoreBackup(path, directory, '島國 V1', everything, {
         protect: () => Promise.resolve(path),
@@ -458,7 +499,7 @@ describe('還原前的保護', () => {
       code: 'restore-unprotected',
       params: { file: '島國 V1_the_end/DIM1/region/r.0.0.mca' },
     });
-    expect(await readTree(directory)).toMatchObject(before);
+    expect(await readTree(directory)).toEqual(before);
   });
 
   test('全部備份到時照常還原，連程式一起換也一樣', async () => {
